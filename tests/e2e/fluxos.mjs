@@ -637,3 +637,28 @@ test('financiamento: as parcelas geradas caem no mês certo de Despesas', async 
   assert.equal(String(fev[0].data).slice(0, 10), '2026-02-28', 'o dia 31 não travou no fim de fevereiro')
   await api('DELETE', `financiamentos/${fin.body.id}`)
 })
+
+test('recorrências: lançar o ano de 2027 inteiro de uma vez, sem duplicar e parando no fim', async () => {
+  const rec = await api('POST', 'recorrencias', { tipo: 'despesa', descricao: 'Internet Fibra', valor: 119.9, categoria: 'moradia', dia_vencimento: 10, data_inicio: '2026-01-01' })
+  const id = rec.body.id
+  await api('POST', `recorrencias/${id}/preencher`, { mes: '2027-03' })          // março já existe
+  const lote = await api('POST', `recorrencias/${id}/preencher-lote`, { de: '2027-01', ate: '2027-12' })
+  assert.equal(lote.status, 200, JSON.stringify(lote.body))
+  assert.equal(lote.body.criados.length, 11)
+  assert.deepEqual(lote.body.pulados.map(p => p.mes), ['2027-03'])
+  assert.ok(lote.body.criados.every(c => c.status === 'pendente'))
+  const lt = (await api('GET', `recorrencias/${id}/linha-do-tempo?futuros=24`)).body
+  for (let m = 1; m <= 12; m++) {
+    const k = `2027-${String(m).padStart(2, '0')}`
+    assert.equal(lt.proximas.find(x => x.mes === k)?.lancamentos.length, 1, `${k} sem exatamente um lançamento`)
+  }
+  // De novo: nada a criar, nada duplicado.
+  const de2 = await api('POST', `recorrencias/${id}/preencher-lote`, { de: '2027-01', ate: '2027-12' })
+  assert.equal(de2.status, 400)
+  assert.equal(de2.body.criados.length, 0)
+  // Limites: mais de 36 meses e fim da recorrência.
+  assert.equal((await api('POST', `recorrencias/${id}/preencher-lote`, { de: '2028-01', ate: '2031-12' })).status, 400)
+  await api('PUT', `recorrencias/${id}`, { data_fim: '2028-03-31' })
+  const fim = await api('POST', `recorrencias/${id}/preencher-lote`, { de: '2028-01', ate: '2028-12' })
+  assert.deepEqual(fim.body.criados.map(c => c.mes), ['2028-01', '2028-02', '2028-03'])
+})

@@ -2217,3 +2217,6 @@ span.fp-lanc__papel { color: var(--terminal-ink-soft); }
 .tr-card--rcb { border-left: 3px solid var(--terminal-primary-line); }
 .tr-badge--atraso { color: var(--terminal-negative); border-color: var(--terminal-negative); }
 .tr-group-nota { display: block; margin-top: 4px; font-size: 11.5px; color: var(--terminal-ink-soft); line-height: 1.45; }
+.tl-horizonte { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: -4px 0 10px; font-size: 12px; color: var(--terminal-ink-soft); }
+.tl-horizonte .tl-lote { margin-left: auto; }
+.tl-atalhos { display: flex; flex-wrap: wrap; gap: 6px; }

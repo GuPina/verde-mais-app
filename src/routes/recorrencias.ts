@@ -278,7 +278,7 @@ recorrencias.get('/:id/linha-do-tempo', requireAuth, async (c) => {
   if (!row) return c.json({ error: 'Recorrência não encontrada' }, 404)
   const rec = recorrenciaDeLinha(row)
   const passados = Math.min(Math.max(1, parseInt(c.req.query('passados') || '12', 10) || 12), 36)
-  const futuros = Math.min(Math.max(0, parseInt(c.req.query('futuros') || '6', 10) || 6), 24)
+  const futuros = Math.min(Math.max(0, parseInt(c.req.query('futuros') || '6', 10) || 6), 36)
   const hoje = hojeBR()
 
   const [vinculados, rast, regras] = await Promise.all([
@@ -530,107 +530,161 @@ recorrencias.post('/:id/candidatos/responder', requireAuth, async (c) => {
   return c.json({ success: true, vinculados: confirmados.length, dispensados: nao.length, substituidos, apelidos })
 })
 
-// ─── POST /api/recorrencias/:id/preencher { mes: 'YYYY-MM', valor? } ─────────
-// Lança o mês que ficou sem lançamento, com a cara dos outros: categoria,
-// subcategoria, meio, cartão e tags do lançamento mais recente da recorrência.
-// Mês que já passou entra pago; mês por vir entra pendente. No cartão, a
-// despesa vai para a fatura que VENCE naquele mês, com o card_charge dela.
-recorrencias.post('/:id/preencher', requireAuth, async (c) => {
-  const user = c.get('user')
-  if (user.plano === 'free') return c.json(MSG_FREE_REC, 403)
-  const ctx = await carregarRec(c.env.DB, user.id, c.req.param('id'))
-  if (!ctx) return c.json({ error: 'Recorrência não encontrada' }, 404)
-  const { id, row, rec } = ctx
-  const b = await c.req.json().catch(() => ({})) as any
-  const mes = String(b.mes || '')
-  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(mes)) return c.json({ error: 'Informe o mês no formato AAAA-MM.' }, 400)
-  if (rec.data_fim && `${mes}-01` > String(rec.data_fim).slice(0, 10)) return c.json({ error: 'Esse mês é depois do fim da recorrência.' }, 400)
+// ─── Lançar um mês vazio (ou vários) com a cara dos outros ───────────────────
+// Categoria, subcategoria, meio, cartão, tags e proporção de juros vêm do
+// lançamento mais recente da recorrência. Mês que já passou entra pago; mês
+// por vir entra pendente. No cartão, a despesa vai para a fatura que VENCE
+// naquele mês, com o card_charge dela.
 
-  const tipo = rec.tipo
-  if (await mesOcupado(c.env.DB, user.id, tipo, id, `${mes}-01`))
-    return c.json({ error: 'Esse mês já tem um lançamento desta recorrência.' }, 409)
+type CtxRec = { id: number; row: any; rec: Recorrencia }
+type Preenchido = { ok: true; mes: string; id: number; data: string; status: string; cartao_id?: number | null; data_compra?: string | null }
+type Falha = { ok: false; mes: string; http: 400 | 409; error: string }
 
-  // O lançamento-modelo: o vinculado mais recente.
-  const modelo = tipo === 'despesa'
-    ? await c.env.DB.prepare(
+async function carregarModelo(db: D1Database, userId: number, ctx: CtxRec) {
+  return ctx.rec.tipo === 'despesa'
+    ? await db.prepare(
         `SELECT d.*, (SELECT cc.data_compra FROM card_charges cc WHERE cc.expense_id = d.id LIMIT 1) AS cc_data_compra
            FROM despesas d WHERE d.user_id = ? AND d.recorrencia_id = ? AND COALESCE(d.status, '') <> 'cancelado'
-          ORDER BY COALESCE(d.data, d.vencimento) DESC, d.id DESC LIMIT 1`).bind(user.id, id).first() as any
-    : await c.env.DB.prepare(
-        `SELECT * FROM receitas WHERE user_id = ? AND recorrencia_id = ? ORDER BY data DESC, id DESC LIMIT 1`).bind(user.id, id).first() as any
+          ORDER BY COALESCE(d.data, d.vencimento) DESC, d.id DESC LIMIT 1`).bind(userId, ctx.id).first() as any
+    : await db.prepare(
+        `SELECT * FROM receitas WHERE user_id = ? AND recorrencia_id = ? ORDER BY data DESC, id DESC LIMIT 1`).bind(userId, ctx.id).first() as any
+}
 
-  let valor: number | null = b.valor === undefined || b.valor === null || b.valor === '' ? null : parseValorPositivo(b.valor)
-  if (b.valor !== undefined && b.valor !== null && b.valor !== '' && valor === null)
-    return c.json({ error: 'Valor inválido — deve ser maior que zero.' }, 400)
+async function preencherMes(db: D1Database, userId: number, ctx: CtxRec, mes: string, valorInformado: number | null, modelo: any): Promise<Preenchido | Falha> {
+  const { id, row, rec } = ctx
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(mes)) return { ok: false, mes, http: 400, error: 'Informe o mês no formato AAAA-MM.' }
+  if (rec.data_fim && `${mes}-01` > String(rec.data_fim).slice(0, 10)) return { ok: false, mes, http: 400, error: 'Esse mês é depois do fim da recorrência.' }
+  const tipo = rec.tipo
+  if (await mesOcupado(db, userId, tipo, id, `${mes}-01`)) return { ok: false, mes, http: 409, error: 'Esse mês já tem um lançamento desta recorrência.' }
+
+  let valor = valorInformado
   if (valor === null) valor = !rec.valor_variavel && Number(rec.valor) > 0 ? Number(rec.valor) : (modelo ? Number(modelo.valor) : null)
-  if (!valor) return c.json({ error: 'Recorrência de valor variável: informe o valor deste mês.' }, 400)
+  if (!valor) return { ok: false, mes, http: 400, error: 'Recorrência de valor variável: informe o valor deste mês.' }
 
   const hoje = hojeBR()
   const [a, m] = mes.split('-').map(Number)
   const ult = new Date(Date.UTC(a, m, 0)).getUTCDate()
   const diaRec = Math.min(Number(rec.dia_vencimento) || 1, ult)
   const categoria = modelo?.categoria || row.categoria
-  const meio = modelo?.meio_pagamento || row.meio_pagamento || (tipo === 'despesa' ? 'pix' : 'pix')
+  const meio = modelo?.meio_pagamento || row.meio_pagamento || 'pix'
 
   if (tipo === 'receita') {
     const data = `${mes}-${String(diaRec).padStart(2, '0')}`
-    const r = await c.env.DB.prepare(
+    const r = await db.prepare(
       `INSERT INTO receitas (user_id, descricao, valor, categoria, data, recorrente, recorrencia_id, meio_pagamento, observacoes)
        VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)`
-    ).bind(user.id, rec.descricao, valor, categoria, data, id, meio, 'Lançado pela linha do tempo da recorrência').run()
+    ).bind(userId, rec.descricao, valor, categoria, data, id, meio, 'Lançado pela linha do tempo da recorrência').run()
     const nid = Number(r.meta.last_row_id)
-    if (modelo) await c.env.DB.prepare(
+    if (modelo) await db.prepare(
       `INSERT INTO receita_tags (receita_id, tag_id) SELECT ?, tag_id FROM receita_tags WHERE receita_id = ? ON CONFLICT DO NOTHING`
     ).bind(nid, modelo.id).run().catch(() => {})
-    await marcarGerado(c.env.DB, id, mes, valor)
-    return c.json({ success: true, id: nid, data, status: data <= hoje ? 'recebido' : 'previsto' })
+    await marcarGerado(db, id, mes, valor)
+    return { ok: true, mes, id: nid, data, status: data <= hoje ? 'recebido' : 'previsto' }
   }
 
-  // ── Despesa: cartão ou não ────────────────────────────────────────────────
   const cartaoId = modelo?.cartao_id ? Number(modelo.cartao_id) : null
   const noCartao = !!cartaoId && ['cartao_credito', 'parcelado_cartao'].includes(String(meio))
   let data = `${mes}-${String(diaRec).padStart(2, '0')}`
   let dataCompra = data
   let bMonth: number | null = null, bYear: number | null = null
   if (noCartao) {
-    const cartao = await c.env.DB.prepare(`SELECT * FROM cartoes WHERE id = ? AND user_id = ?`).bind(cartaoId, user.id).first() as any
-    if (!cartao) return c.json({ error: 'O cartão dos lançamentos anteriores não existe mais.' }, 400)
+    const cartao = await db.prepare(`SELECT * FROM cartoes WHERE id = ? AND user_id = ?`).bind(cartaoId, userId).first() as any
+    if (!cartao) return { ok: false, mes, http: 400, error: 'O cartão dos lançamentos anteriores não existe mais.' }
     const diaCompra = modelo?.cc_data_compra ? Number(String(modelo.cc_data_compra).slice(8, 10)) : diaRec
     const f = compraQueVenceEm(mes, diaCompra, cartao.dia_fechamento, cartao.dia_vencimento)
-    if (!f) return c.json({ error: 'Nenhuma compra neste cartão vence nesse mês.' }, 400)
+    if (!f) return { ok: false, mes, http: 400, error: 'Nenhuma compra neste cartão vence nesse mês.' }
     data = f.vencimento; dataCompra = f.data_compra; bMonth = f.mes; bYear = f.ano
   }
   const status = data < hoje ? 'pago' : 'pendente'
 
-  const r = await c.env.DB.prepare(
+  const r = await db.prepare(
     `INSERT INTO despesas (user_id, descricao, data, categoria, subcategoria, valor, parcelado, numero_parcelas,
        parcela_atual, status, fixa_ou_variavel, recorrente, vencimento, observacoes, cartao_id, meio_pagamento,
        billing_month, billing_year, tipo, recorrencia_id, data_pagamento)
      VALUES (?, ?, ?, ?, ?, ?, 0, 1, 1, ?, ?, 1, ?, ?, ?, ?, ?, ?, 'normal', ?, ?)`
   ).bind(
-    user.id, rec.descricao, data, categoria, modelo?.subcategoria ?? null, valor, status,
+    userId, rec.descricao, data, categoria, modelo?.subcategoria ?? null, valor, status,
     modelo?.fixa_ou_variavel || 'fixa', data, 'Lançado pela linha do tempo da recorrência',
     noCartao ? cartaoId : null, meio, bMonth, bYear, id, status === 'pago' ? data : null,
   ).run()
   const nid = Number(r.meta.last_row_id)
   if (noCartao) {
-    await c.env.DB.prepare(
+    await db.prepare(
       `INSERT INTO card_charges (card_id, expense_id, descricao, valor, data_compra, data_vencimento,
          billing_month, billing_year, parcela_atual, total_parcelas, purchase_group_id, status)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, ?)`
     ).bind(cartaoId, nid, rec.descricao, valor, dataCompra, data, bMonth, bYear, status).run()
   }
-  if (modelo) await c.env.DB.prepare(
+  if (modelo) await db.prepare(
     `INSERT INTO despesa_tags (despesa_id, tag_id) SELECT ?, tag_id FROM despesa_tags WHERE despesa_id = ? ON CONFLICT DO NOTHING`
   ).bind(nid, modelo.id).run().catch(() => {})
-  // Conta que vem com juros/taxa no cartão (boleto pago com cartão todo mês):
-  // o mês lançado carrega a mesma proporção de acréscimo do modelo.
+  // Conta que vem com juros/taxa no cartão: o mês lançado carrega a mesma
+  // proporção de acréscimo do modelo.
   if (modelo && Number(modelo.valor_juros) > 0 && Number(modelo.valor) > 0) {
     const juros = Math.round(valor * (Number(modelo.valor_juros) / Number(modelo.valor)) * 100) / 100
-    await c.env.DB.prepare('UPDATE despesas SET valor_juros = ? WHERE id = ? AND user_id = ?').bind(juros, nid, user.id).run()
+    await db.prepare('UPDATE despesas SET valor_juros = ? WHERE id = ? AND user_id = ?').bind(juros, nid, userId).run()
   }
-  await marcarGerado(c.env.DB, id, mes, valor)
-  return c.json({ success: true, id: nid, data, status, cartao_id: noCartao ? cartaoId : null, data_compra: noCartao ? dataCompra : null })
+  await marcarGerado(db, id, mes, valor)
+  return { ok: true, mes, id: nid, data, status, cartao_id: noCartao ? cartaoId : null, data_compra: noCartao ? dataCompra : null }
+}
+
+function lerValor(b: any): number | null | false {
+  if (b.valor === undefined || b.valor === null || b.valor === '') return null
+  const v = parseValorPositivo(b.valor)
+  return v === null ? false : v
+}
+
+// ─── POST /api/recorrencias/:id/preencher { mes: 'YYYY-MM', valor? } ─────────
+recorrencias.post('/:id/preencher', requireAuth, async (c) => {
+  const user = c.get('user')
+  if (user.plano === 'free') return c.json(MSG_FREE_REC, 403)
+  const ctx = await carregarRec(c.env.DB, user.id, c.req.param('id'))
+  if (!ctx) return c.json({ error: 'Recorrência não encontrada' }, 404)
+  const b = await c.req.json().catch(() => ({})) as any
+  const valor = lerValor(b)
+  if (valor === false) return c.json({ error: 'Valor inválido — deve ser maior que zero.' }, 400)
+  const r = await preencherMes(c.env.DB, user.id, ctx, String(b.mes || ''), valor, await carregarModelo(c.env.DB, user.id, ctx))
+  if (!r.ok) return c.json({ error: r.error }, r.http)
+  const { ok, mes, ...resto } = r
+  return c.json({ success: true, ...resto })
+})
+
+// ─── POST /api/recorrencias/:id/preencher-lote { de, ate: 'YYYY-MM', valor? } ──
+// Vários meses de uma vez — o ano de 2027 inteiro, por exemplo. Mês que já
+// tem lançamento é pulado (nunca duplica); para no fim da recorrência; até 36
+// meses por vez.
+recorrencias.post('/:id/preencher-lote', requireAuth, async (c) => {
+  const user = c.get('user')
+  if (user.plano === 'free') return c.json(MSG_FREE_REC, 403)
+  const ctx = await carregarRec(c.env.DB, user.id, c.req.param('id'))
+  if (!ctx) return c.json({ error: 'Recorrência não encontrada' }, 404)
+  const b = await c.req.json().catch(() => ({})) as any
+  const de = String(b.de || ''), ate = String(b.ate || '')
+  const re = /^\d{4}-(0[1-9]|1[0-2])$/
+  if (!re.test(de) || !re.test(ate)) return c.json({ error: 'Informe de e até no formato AAAA-MM.' }, 400)
+  if (ate < de) return c.json({ error: 'O mês final vem antes do inicial.' }, 400)
+  const meses: string[] = []
+  for (let k = de; k <= ate; k = somarMesesISO(`${k}-01`, 1).slice(0, 7)) {
+    meses.push(k)
+    if (meses.length > 36) return c.json({ error: 'No máximo 36 meses por vez.' }, 400)
+  }
+  const valor = lerValor(b)
+  if (valor === false) return c.json({ error: 'Valor inválido — deve ser maior que zero.' }, 400)
+
+  const modelo = await carregarModelo(c.env.DB, user.id, ctx)
+  const criados: Preenchido[] = [], pulados: Array<{ mes: string; motivo: string }> = []
+  for (const mes of meses) {
+    const r = await preencherMes(c.env.DB, user.id, ctx, mes, valor, modelo)
+    if (r.ok) criados.push(r)
+    else {
+      pulados.push({ mes, motivo: r.error })
+      // 409 = mês já lançado, segue. 400 (fim da recorrência, sem valor,
+      // cartão que não existe) vale para os meses seguintes também: para aqui.
+      if (r.http === 400) break
+    }
+  }
+  return c.json({ success: criados.length > 0, criados, pulados,
+    error: criados.length ? undefined : (pulados[0]?.motivo || 'Nada para lançar.') }, criados.length ? 200 : 400)
 })
 
 async function marcarGerado(db: D1Database, id: number, mes: string, valor: number) {

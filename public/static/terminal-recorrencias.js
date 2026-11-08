@@ -345,7 +345,9 @@
       const vm = this._vm
       this._linhaId = Number(id)
       this._linhaAba = aba || this._linhaAba || 'passadas'
-      const d = await vm.api('GET', `recorrencias/${id}/linha-do-tempo`).catch(e => ({ error: e.response?.data?.error }))
+      // Horizonte das próximas: 6, 12, 24 ou 36 meses (lembrado entre aberturas).
+      this._linhaFuturos = this._linhaFuturos || 6
+      const d = await vm.api('GET', `recorrencias/${id}/linha-do-tempo?futuros=${this._linhaFuturos}`).catch(e => ({ error: e.response?.data?.error }))
       if (!d || d.error) return vm.toast(d?.error || 'Não foi possível abrir a linha do tempo.', 'error')
       this._linha = d
       const r = d.recorrencia
@@ -423,6 +425,11 @@
           ${aba2('passadas', 'Passadas', (d.passadas || []).length)}
           ${aba2('proximas', 'Próximas', (d.proximas || []).length)}
         </nav>
+        ${this._linhaAba === 'proximas' ? `<div class="tl-horizonte">
+            <span>Mostrar</span>
+            ${[6, 12, 24, 36].map(n => `<button class="rp-aba${this._linhaFuturos === n ? ' is-ativa' : ''}" onclick="VMTerminalRecorrencias._horizonte(${Number(r.id)}, ${n})">${n} meses</button>`).join('')}
+            <button class="ds-btn ds-btn--sm ds-btn--primary tl-lote" onclick="VMTerminalRecorrencias.lancarVarios(${Number(r.id)})"><i class="fas fa-calendar-plus"></i> Lançar vários meses</button>
+          </div>` : ''}
         <ul class="rp-lista">${(lista || []).map(linha).join('') || '<li class="rp-vazio">Nada nesta aba.</li>'}</ul>
         <footer class="rp-resumo">
           <div><span>${receita ? 'Meses recebidos' : 'Meses pagos'}</span><strong class="is-verde">${Number(rs.meses_pagos) || 0}</strong></div>
@@ -628,6 +635,85 @@
       vm.toast(`Lançado em ${dfmt(res.data)} como ${como}${res.cartao_id ? ', na fatura do cartão' : ''}.`, 'success')
       this._recarregarFundo()
       this.verLinha(id)
+    },
+
+    _horizonte(id, n) { this._linhaFuturos = n; this.verLinha(id, 'proximas') },
+
+    // ══ Lançar vários meses de uma vez ═════════════════════════════════════
+    lancarVarios(id) {
+      const d = this._linha, r = d?.recorrencia
+      if (!r) return
+      const s = this._inputStyle()
+      const prox = (k, n) => { let [a, m] = k.split('-').map(Number); m += n; while (m > 12) { m -= 12; a++ } return `${a}-${String(m).padStart(2, '0')}` }
+      // Começa no primeiro mês vazio das próximas; sem nenhum, no mês seguinte ao último mostrado.
+      const vazio = (d.proximas || []).find(m => !m.lancamentos.length)
+      const ultimo = (d.proximas || []).slice(-1)[0]?.mes || new Date().toISOString().slice(0, 7)
+      const de = vazio ? vazio.mes : prox(ultimo, 1)
+      const anoQueVem = Number(new Date().toISOString().slice(0, 4)) + 1
+      const ultLanc = [...(d.proximas || []), ...(d.passadas || [])].flatMap(m => m.lancamentos)[0]
+      this._lote = { id: Number(r.id), variavel: !!r.valor_variavel }
+      this._vm.showModal(`<div style="font-family:var(--terminal-font);color:var(--terminal-ink)">
+        <div style="font-size:16px;font-weight:640">Lançar vários meses · ${esc(r.descricao)}</div>
+        <div style="color:var(--terminal-ink-soft);font-size:12px;line-height:1.5;margin:4px 0 16px">
+          Cada mês entra como os outros lançamentos desta recorrência (categoria, meio, cartão, tags). Mês que já tem lançamento é pulado — nunca duplica. Futuro entra pendente.</div>
+        <div class="tl-atalhos">
+          <button class="rp-aba" onclick="VMTerminalRecorrencias._loteAtalho('${de}', '${prox(de, 11)}')">Próximos 12 meses</button>
+          <button class="rp-aba" onclick="VMTerminalRecorrencias._loteAtalho('${de}', '${anoQueVem}-12')">Até dez/${anoQueVem}</button>
+          <button class="rp-aba" onclick="VMTerminalRecorrencias._loteAtalho('${anoQueVem}-01', '${anoQueVem}-12')">Ano de ${anoQueVem} inteiro</button>
+        </div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px">
+          <div style="flex:1;min-width:140px">${this._label('De')}<input id="lt-de" type="month" style="${s}" value="${de}" oninput="VMTerminalRecorrencias._loteResumo()"></div>
+          <div style="flex:1;min-width:140px">${this._label('Até')}<input id="lt-ate" type="month" style="${s}" value="${prox(de, 11)}" oninput="VMTerminalRecorrencias._loteResumo()"></div>
+        </div>
+        ${r.valor_variavel ? `<div style="margin-top:12px">${this._label('Valor de cada mês (R$)')}<input id="lt-valor" type="number" min="0" step="0.01" style="${s}" value="${ultLanc ? Number(ultLanc.valor) : ''}" placeholder="valor variável: informe um valor de referência"></div>` : ''}
+        <p class="fp-nota" id="lt-resumo"></p>
+        <div style="display:flex;gap:8px;margin-top:12px">
+          <button class="td-button td-button--primary" style="flex:1" id="lt-ok" onclick="VMTerminalRecorrencias._lancarLote()"><i class="fas fa-calendar-plus"></i> Lançar</button>
+          <button class="td-button" onclick="VMTerminalRecorrencias.verLinha(${Number(r.id)}, 'proximas')">Voltar</button>
+        </div></div>`, { largura: 520 })
+      this._loteResumo()
+    },
+    _loteAtalho(de, ate) {
+      const a = document.getElementById('lt-de'), b = document.getElementById('lt-ate')
+      if (a) a.value = de
+      if (b) b.value = ate
+      this._loteResumo()
+    },
+    _loteResumo() {
+      const de = document.getElementById('lt-de')?.value, ate = document.getElementById('lt-ate')?.value, el = document.getElementById('lt-resumo')
+      if (!el) return
+      if (!de || !ate || ate < de) { el.textContent = 'Escolha o mês inicial e o final.'; return }
+      const [a1, m1] = de.split('-').map(Number), [a2, m2] = ate.split('-').map(Number)
+      const n = (a2 - a1) * 12 + (m2 - m1) + 1
+      const r = this._linha?.recorrencia
+      el.innerHTML = n > 36 ? '<b>No máximo 36 meses por vez.</b>'
+        : `${n} ${n === 1 ? 'mês' : 'meses'} · de ${MES_ABREV[m1 - 1]}/${a1} a ${MES_ABREV[m2 - 1]}/${a2}${r && !r.valor_variavel ? ` · até ${money(n * Number(r.valor))}` : ''}`
+      const ok = document.getElementById('lt-ok'); if (ok) ok.disabled = n > 36
+    },
+    async _lancarLote() {
+      const vm = this._vm, l = this._lote
+      const de = document.getElementById('lt-de')?.value, ate = document.getElementById('lt-ate')?.value
+      const body = { de, ate }
+      if (l.variavel) {
+        const v = parseFloat(document.getElementById('lt-valor')?.value)
+        if (!(v > 0)) return vm.toast('Informe o valor de cada mês.', 'error')
+        body.valor = v
+      }
+      const r = await vm.api('POST', `recorrencias/${l.id}/preencher-lote`, body).catch(e => ({ error: e.response?.data?.error, ...(e.response?.data || {}) }))
+      if (!r?.success) return vm.toast(r?.error || 'Não foi possível lançar.', 'error')
+      const jaTinha = (r.pulados || []).filter(p => /já tem/.test(p.motivo)).length
+      const parou = (r.pulados || []).find(p => !/já tem/.test(p.motivo))
+      vm.toast(`${r.criados.length} ${r.criados.length === 1 ? 'mês lançado' : 'meses lançados'}${jaTinha ? ` · ${jaTinha} já tinham lançamento` : ''}${parou ? ` · parou em ${parou.mes}: ${parou.motivo}` : ''}.`, 'success')
+      // Mostra até o último mês lançado.
+      const ult = r.criados[r.criados.length - 1]?.mes
+      if (ult) {
+        const hoje = new Date().toISOString().slice(0, 7)
+        const [a1, m1] = hoje.split('-').map(Number), [a2, m2] = ult.split('-').map(Number)
+        const precisa = (a2 - a1) * 12 + (m2 - m1)
+        this._linhaFuturos = [6, 12, 24, 36].find(n => n >= precisa) || 36
+      }
+      this._recarregarFundo()
+      this.verLinha(l.id, 'proximas')
     },
 
     // ══ Procurar lançamentos desta recorrência (com IA, se houver) ═════════
