@@ -1,4 +1,5 @@
 import { ativo } from './lib/ativos'
+import { CATEGORIAS, EMOJI_CATEGORIA } from './lib/categorias'
 import { Hono } from 'hono'
 import { cors } from 'hono/cors'
 import { contextStorage } from 'hono/context-storage'
@@ -697,6 +698,7 @@ function appShell() {
   <link rel="stylesheet" href="${ativo('/static/terminal-motion.css')}">
 </head>
 <body>
+  <script>window.VM_CATEGORIAS = ${JSON.stringify(CATEGORIAS)}; window.VM_CAT_EMOJI = ${JSON.stringify(EMOJI_CATEGORIA)}</script>
   <div id="app">
     <div style="min-height:100vh;background:#0f0f1a;display:flex;align-items:center;justify-content:center;">
       <div style="text-align:center;">

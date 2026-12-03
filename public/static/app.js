@@ -4096,7 +4096,7 @@ const VM = {
             <label style="font-size:0.7rem;color:var(--terminal-ink-soft);text-transform:uppercase;letter-spacing:0.5px;">Categoria</label>
             <select id="filtro-cat-d" class="form-select" style="width:auto;padding:7px 12px;font-size:0.85rem;" onchange="VM.carregarDespesas()">
               <option value="">Todas</option>
-              ${VM._CATS_DESPESA.map(c => `<option value="${c}" ${c === catD ? 'selected' : ''}>${c}</option>`).join('')}
+              ${[...new Set([...(catD ? [catD] : []), ...VM._CATS_DESPESA])].map(c => `<option value="${vmEsc(c)}" ${c === catD ? 'selected' : ''}>${vmEsc(c)}</option>`).join('')}
             </select>
           </div>
           <!-- Filtro por Cartão -->
@@ -4253,9 +4253,9 @@ const VM = {
   // backend normaliza (Utilidades, Pessoal, Empréstimo, Fatura Cartão,
   // Investimento) — e atribuir a um <select> um valor sem <option> equivalente
   // o zera em silêncio, que era o motivo de "alguns filtros não funcionarem".
-  _CATS_DESPESA: ['Alimentação','Transporte','Saúde','Educação','Lazer','Moradia','Roupas',
-    'Assinaturas','Streaming','Utilidades','Pessoal','Pets','Beleza','Tecnologia','Viagem',
-    'Academia','Serviços','Presentes','Empréstimo','Fatura Cartão','Investimento','Outros'],
+  // Vocabulário único de categorias: vem do servidor embutido na página
+  // (src/lib/categorias.ts). Antes cada tela tinha a sua lista.
+  get _CATS_DESPESA() { return [...(window.VM_CATEGORIAS || ['Outros'])] },
 
   /** Garante que `valor` exista como <option> antes de selecioná-lo. */
   _garantirOpcaoCategoria(sel, valor) {
@@ -9355,7 +9355,7 @@ const VM = {
       window._higDespesas = despesas
 
       const fmtBRL = v => Number(v||0).toLocaleString('pt-BR', {minimumFractionDigits:2, maximumFractionDigits:2})
-      const categorias = ['Alimentação','Moradia','Transporte','Saúde','Educação','Lazer','Vestuário','Assinaturas','Investimento','Beleza','Pets','Tecnologia','Viagem','Outros']
+      const categorias = VM._CATS_DESPESA
 
       area.innerHTML = `
         <!-- Resumo -->
@@ -9402,7 +9402,7 @@ const VM = {
             const temSug = d.categoria_sugerida && d.categoria_sugerida !== 'Outros'
             const isNova = d.categoria_nova === true
             // Lista de opções: canônicas + a categoria sugerida se for nova
-            const todasCategorias = ['Alimentação','Moradia','Transporte','Saúde','Educação','Lazer','Vestuário','Assinaturas','Investimento','Beleza','Pets','Tecnologia','Viagem','Empréstimos','Financiamentos','Seguros','Impostos','Taxas Bancárias','Multas','Outros']
+            const todasCategorias = VM._CATS_DESPESA
             if (isNova && !todasCategorias.includes(d.categoria_sugerida)) todasCategorias.unshift(d.categoria_sugerida)
             const corBorda = isNova ? 'rgba(251,191,36,0.5)' : temSug ? 'rgba(47,191,113,0.4)' : 'rgba(255,255,255,0.1)'
             const corTexto = isNova ? '#fbbf24' : temSug ? '#2FBF71' : '#94A3B8'
@@ -12515,6 +12515,7 @@ const VM = {
   },
 
   _catIcon(cat) {
+    if (window.VM_CAT_EMOJI && window.VM_CAT_EMOJI[cat]) return window.VM_CAT_EMOJI[cat]
     const icons = {
       alimentacao:'🍽️', alimentação:'🍽️', transporte:'🚗', saude:'💊', saúde:'💊',
       educacao:'📚', educação:'📚', lazer:'🎮', moradia:'🏠', roupas:'👕',
@@ -12582,7 +12583,7 @@ const VM = {
     const mc = document.getElementById('modal-container')
     const meses = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez']
     const hoje = new Date().toISOString().split('T')[0]
-    const cats = ['Alimentação','Transporte','Saúde','Educação','Lazer','Moradia','Roupas','Assinaturas','Eletrônicos','Pets','Outros']
+    const cats = VM._CATS_DESPESA
 
     mc.innerHTML = `
       <div class="modal-overlay" onclick="VM.closeModal(event)">
@@ -12799,7 +12800,7 @@ const VM = {
 
   // ─── MODAL LIMITES POR CATEGORIA ───────────────────────────────────────────
   async modalLimitesCategoria(cartaoId, nomeCartao) {
-    const cats = ['Alimentação','Transporte','Saúde','Educação','Lazer','Moradia','Roupas','Assinaturas','Eletrônicos','Pets','Viagem','Beleza','Outros']
+    const cats = VM._CATS_DESPESA
     const now = new Date()
     let limites = []
     try {
@@ -12915,7 +12916,7 @@ const VM = {
     try { const r = await this.api('GET', 'cartoes'); cartoes = r.cartoes || [] } catch(e) {}
     if (cartoes.length < 2) { this.toast('Você precisa ter pelo menos 2 cartões para usar o split', 'warning'); return }
 
-    const cats = ['Alimentação','Transporte','Saúde','Educação','Lazer','Moradia','Roupas','Assinaturas','Eletrônicos','Pets','Outros']
+    const cats = VM._CATS_DESPESA
     const hoje = new Date().toISOString().split('T')[0]
 
     document.getElementById('modal-container').innerHTML = `
@@ -13097,7 +13098,7 @@ const VM = {
               <div class="form-group">
                 <label class="form-label">Categoria *</label>
                 <select id="ca-cat" class="form-select">
-                  ${['Alimentação','Transporte','Saúde','Educação','Lazer','Moradia','Roupas','Assinaturas','Eletrônicos','Pets','Outros'].map(c=>`<option value="${c}">${c}</option>`).join('')}
+                  ${VM._CATS_DESPESA.map(c=>`<option value="${c}">${c}</option>`).join('')}
                 </select>
               </div>
               <div class="form-group">
@@ -13810,7 +13811,7 @@ const VM = {
   // Modal para converter lembrete em despesa real
   async modalConverterLembrete(lembrete) {
     const today = new Date().toISOString().split('T')[0]
-    const categorias = ['Alimentação','Transporte','Saúde','Educação','Lazer','Moradia','Roupas','Assinaturas','Pets','Outros']
+    const categorias = VM._CATS_DESPESA
 
     // Buscar cartões para selecionar
     let cartoes = []
@@ -22017,7 +22018,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
                 <select id="imp-cat-${idx}"
                   style="background:rgba(0,0,0,0.4);border:1px solid rgba(47,191,113,0.25);color:#2FBF71;padding:3px 8px;border-radius:6px;font-size:0.75rem;font-weight:600;cursor:pointer;"
                   title="Categoria (editável)">
-                  ${['Alimentação','Moradia','Transporte','Saúde','Educação','Lazer','Vestuário','Assinaturas','Investimento','Beleza','Pets','Tecnologia','Viagem','Outros'].map(c=>`<option value="${c}" ${vmEsc(c===item.categoria?'selected':'')}>${c}</option>`).join('')}
+                  ${VM._CATS_DESPESA.map(c=>`<option value="${c}" ${vmEsc(c===item.categoria?'selected':'')}>${c}</option>`).join('')}
                 </select>
                 <span id="imp-meio-label-${idx}">${meioLabel}</span>
               </div>

@@ -1,3 +1,4 @@
+import { dataDeOcorrencia } from '../lib/competencia'
 import { agoraBR } from '../lib/hoje'
 import { baseIA, modeloIA, fetchIA } from '../lib/ia'
 import { Hono } from 'hono'
@@ -184,15 +185,15 @@ assinaturas.post('/scan', requireAuth, async (c) => {
   // Despesas dos últimos 13 meses. A data é a de competência (no cartão, o
   // vencimento da fatura), a mesma que as Recorrências usam.
   const result = await c.env.DB.prepare(`
-    SELECT id, descricao, valor, COALESCE(data, vencimento) AS data, categoria, status,
+    SELECT id, descricao, valor, ${dataDeOcorrencia()} AS data, categoria, status,
            observacoes, recorrencia_id, numero_parcelas, parcelado, cartao_id, purchase_group_id,
            (SELECT MAX(cc.total_parcelas) FROM card_charges cc WHERE cc.expense_id = despesas.id) AS cc_total_parcelas
     FROM despesas
     WHERE user_id = ?
-      AND COALESCE(data, vencimento) >= ?
+      AND ${dataDeOcorrencia()} >= ?
       AND valor >= 3.0
       AND COALESCE(status, '') <> 'cancelado'
-    ORDER BY COALESCE(data, vencimento) ASC
+    ORDER BY ${dataDeOcorrencia()} ASC
   `).bind(user.id, somarMesesISO(hojeBR(), -13)).all()
 
   const hoje = hojeBR()

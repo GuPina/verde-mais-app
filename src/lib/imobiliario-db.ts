@@ -1,3 +1,4 @@
+import { competenciaData } from './competencia'
 /**
  * VerdeMais — financiamento imobiliário, a parte que conversa com o banco.
  * O motor puro está em ./imobiliario.
@@ -22,12 +23,12 @@ export function finDeLinha(r: any): Fin {
 /** O que foi (ou será) pago neste financiamento: vínculos + parcelas que ele mesmo gerou. */
 export async function carregarPagos(db: DB, userId: number, finId: number): Promise<Pago[]> {
   const v = await db.prepare(
-    `SELECT d.id, d.descricao, d.valor, COALESCE(d.data, d.vencimento) AS data, d.status, v.papel, d.parcela_atual, d.numero_parcelas
+    `SELECT d.id, d.descricao, d.valor, ${competenciaData('d')} AS data, d.status, v.papel, d.parcela_atual, d.numero_parcelas
        FROM financiamento_vinculos v JOIN despesas d ON d.id = v.despesa_id
       WHERE v.financiamento_id = ? AND v.user_id = ? AND COALESCE(d.status, '') <> 'cancelado'`
   ).bind(finId, userId).all()
   const auto = await db.prepare(
-    `SELECT id, descricao, valor, COALESCE(data, vencimento) AS data, status, parcela_atual, numero_parcelas FROM despesas
+    `SELECT id, descricao, valor, ${competenciaData()} AS data, status, parcela_atual, numero_parcelas FROM despesas
       WHERE user_id = ? AND origem_tipo = 'financiamento' AND origem_id = ? AND COALESCE(status, '') <> 'cancelado'
         AND id NOT IN (SELECT despesa_id FROM financiamento_vinculos WHERE user_id = ?)`
   ).bind(userId, Number(finId), userId).all()

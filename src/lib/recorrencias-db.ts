@@ -1,3 +1,4 @@
+import { dataDeOcorrencia } from './competencia'
 import { hojeBR as hojeCalendario } from './hoje'
 /**
  * VerdeMais — recorrências, a parte que conversa com o banco
@@ -87,7 +88,7 @@ export async function carregarRecorrencias(db: DB, userId: number, tipo?: TipoRe
   return ((r.results || []) as any[]).map(recorrenciaDeLinha)
 }
 
-const COLS_DESPESA = `id, descricao, valor, COALESCE(data, vencimento) AS data, status, observacoes,
+const COLS_DESPESA = `id, descricao, valor, ${dataDeOcorrencia()} AS data, status, observacoes,
   recorrencia_id, numero_parcelas, parcelado, cartao_id, categoria, meio_pagamento,
   parcela_atual, purchase_group_id, valor_juros,
   (SELECT MAX(cc.total_parcelas) FROM card_charges cc WHERE cc.expense_id = despesas.id) AS cc_total_parcelas`
@@ -114,7 +115,7 @@ export async function carregarLancamentos(db: DB, userId: number, tipo: TipoRec,
     ? await db.prepare(
         `SELECT ${COLS_DESPESA} FROM despesas
           WHERE user_id = ? AND COALESCE(status, '') <> 'cancelado'
-            AND COALESCE(data, vencimento) >= ?`).bind(userId, desde).all()
+            AND ${dataDeOcorrencia()} >= ?`).bind(userId, desde).all()
     : await db.prepare(
         `SELECT ${COLS_RECEITA} FROM receitas WHERE user_id = ? AND data >= ?`).bind(userId, desde).all()
   return normalizar((r.results || []) as any[])
@@ -140,7 +141,7 @@ export async function maiorId(db: DB, userId: number, tipo: TipoRec): Promise<nu
 }
 
 export async function mesOcupado(db: DB, userId: number, tipo: TipoRec, recId: number, data: string, excetoId?: number) {
-  const col = tipo === 'despesa' ? 'COALESCE(data, vencimento)' : 'data'
+  const col = tipo === 'despesa' ? dataDeOcorrencia() : 'data'
   const st = tipo === 'despesa' ? `AND COALESCE(status, '') <> 'cancelado'` : ''
   const r = await db.prepare(
     `SELECT id FROM ${tabelaDe(tipo)}

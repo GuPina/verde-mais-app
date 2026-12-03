@@ -1,3 +1,4 @@
+import { CATEGORIAS, categoriaCanonica } from '../lib/categorias'
 import { baseIA, modeloIA, fetchIA } from '../lib/ia'
 /**
  * categorizacao.ts — VerdeMais
@@ -24,11 +25,9 @@ const router = new Hono<{ Bindings: Bindings; Variables: Variables }>()
 
 // ── Categorias canônicas do sistema ───────────────────────────────────────
 export const CATEGORIAS_CANONICAS = [
-  'Alimentação', 'Moradia', 'Transporte', 'Saúde', 'Educação',
-  'Lazer', 'Vestuário', 'Assinaturas', 'Investimento', 'Beleza',
-  'Pets', 'Tecnologia', 'Viagem', 'Outros',
-  // aliases aceitos (compatibilidade)
-  'Roupas', 'Academia', 'Serviços', 'Presentes', 'Assinaturas/Streaming',
+  ...CATEGORIAS,
+  // nomes antigos ainda aceitos (compatibilidade)
+  'Roupas', 'Academia', 'Presentes', 'Assinaturas/Streaming', 'Investimento', 'Beleza', 'Tecnologia',
 ]
 
 // Categorias extras conhecidas (não canônicas, mas válidas)
@@ -71,7 +70,11 @@ function sanitizarCategoria(raw: string): string {
 function normalizarCategoria(raw: string): string {
   const trimmed = (raw || '').trim()
   if (!trimmed) return 'Outros'
-  // 1. Alias direto
+  // 1. Vocabulário único (com sinônimos): "Supermercado" → "Mercado",
+  //    "Roupas" → "Vestuário", "Farmácia" → "Saúde"...
+  const canonica = categoriaCanonica(trimmed)
+  if (canonica && canonica !== 'Outros') return canonica
+  // 2. Alias direto
   if (ALIAS_MAP[trimmed]) return ALIAS_MAP[trimmed]
   // 2. Lista conhecida (case-insensitive)
   const found = CATEGORIAS_VALIDAS.find(c => c.toLowerCase() === trimmed.toLowerCase())
@@ -159,17 +162,15 @@ const SYSTEM_PROMPT = `Você é um classificador financeiro especializado em des
 
 Sua função é receber descrições de despesas e retornar APENAS o nome da categoria mais adequada.
 
-CATEGORIAS PREFERIDAS (use sempre que possível):
-Alimentação, Moradia, Transporte, Saúde, Educação, Lazer, Vestuário, Assinaturas, Investimento, Beleza, Pets, Tecnologia, Viagem
-
-CATEGORIAS ESPECÍFICAS (use quando o contexto indicar):
-Empréstimos, Financiamentos, Seguros, Impostos, Taxas Bancárias, Multas, Doações
+CATEGORIAS (use sempre uma destas):
+${CATEGORIAS.filter(c => c !== 'Outros').join(', ')}
 
 REGRAS OBRIGATÓRIAS:
 - Parcelas de empréstimo/financiamento (ex: "Parcela Itaú 3/24", "Financiamento carro", "Empréstimo pessoal") → use "Empréstimos" ou "Financiamentos"
 - Netflix/Spotify/Disney+ → Assinaturas; Uber/99 → Transporte; iFood/Rappi → Alimentação
 - Drogasil/Droga Raia → Saúde; Petlove/Petz → Pets
-- IPTU/IRPF/IOF → Impostos; Tarifa bancária/anuidade cartão → Taxas Bancárias
+- Supermercado/atacadão → Mercado; posto/gasolina → Combustível
+- IPTU/IRPF/IOF, tarifa bancária, anuidade de cartão → Impostos e taxas
 - Se nenhuma categoria se encaixar bem, você PODE criar um nome de categoria novo e específico (máx 25 caracteres, em português, capitalizado)
 - Use "Outros" apenas se for completamente impossível identificar o tipo de despesa
 - Responda APENAS com o nome da categoria, sem pontuação, sem explicação`

@@ -1,3 +1,4 @@
+import { CATEGORIAS as CATEGORIAS_VOCAB, EMOJI_CATEGORIA, slugCategoria } from '../lib/categorias'
 import { anoBR, mesNumBR } from '../lib/hoje'
 import { transacional } from '../lib/transacional'
 import { Hono } from 'hono'
@@ -34,28 +35,19 @@ const ERRO_PERIODO = 'Período inválido: mes deve ser 1–12 e ano entre 2000 e
 const MSG_FREE_ORC = { error: 'Orçamentos são exclusivos do plano Premium.', upgrade: true }
 
 // ─── Categorias disponíveis (sync com despesas) ───────────────────────────────
-const CATEGORIAS = [
-  'alimentacao', 'moradia', 'transporte', 'saude', 'educacao',
-  'lazer', 'vestuario', 'beleza', 'pets', 'assinaturas',
-  'tecnologia', 'viagem', 'outros', 'fixo', 'supermercado'
-]
+// Vem do vocabulário único (lib/categorias). Os slugs antigos continuam com
+// rótulo para os orçamentos já criados com eles.
+const CATEGORIAS = CATEGORIAS_VOCAB.map(slugCategoria)
 
 const CATEGORIAS_LABEL: Record<string, string> = {
-  alimentacao: 'Alimentação', moradia: 'Moradia',
-  transporte: 'Transporte', saude: 'Saúde',
-  educacao: 'Educação', lazer: 'Lazer',
-  vestuario: 'Vestuário', beleza: 'Beleza',
-  pets: 'Pets', assinaturas: 'Assinaturas',
-  tecnologia: 'Tecnologia', viagem: 'Viagens',
-  outros: 'Outros', fixo: 'Gastos Fixos',
-  supermercado: 'Supermercado'
+  ...Object.fromEntries(CATEGORIAS_VOCAB.map(n => [slugCategoria(n), n])),
+  vestuario: 'Vestuário', beleza: 'Beleza', tecnologia: 'Tecnologia', viagem: 'Viagem',
+  fixo: 'Gastos Fixos', supermercado: 'Supermercado',
 }
 
 const CATEGORIAS_EMOJI: Record<string, string> = {
-  alimentacao: '🍽️', moradia: '🏠', transporte: '🚗', saude: '🏥',
-  educacao: '📚', lazer: '🎮', vestuario: '👕', beleza: '💄',
-  pets: '🐾', assinaturas: '📱', tecnologia: '💻', viagem: '✈️',
-  outros: '📦', fixo: '📌', supermercado: '🛒'
+  ...Object.fromEntries(CATEGORIAS_VOCAB.map(n => [slugCategoria(n), EMOJI_CATEGORIA[n] || '📦'])),
+  beleza: '💄', tecnologia: '💻', fixo: '📌', supermercado: '🛒',
 }
 
 // Normaliza string para comparação: remove acentos e coloca em lowercase

@@ -40,6 +40,20 @@ export function competenciaData(alias = ''): string {
                ELSE COALESCE(${c}vencimento, ${c}data) END`
 }
 
+/**
+ * A que mês pertence esta OCORRÊNCIA de uma conta que se repete ('YYYY-MM-DD').
+ *
+ * É outra pergunta, não outra regra de soma: para casar a conta de luz de
+ * março com a recorrência "Luz", o que importa é o mês a que ela se refere,
+ * mesmo que tenha sido paga em abril. Somar quanto saiu em abril continua
+ * sendo `competenciaData`. Recorrências e Assinaturas usam esta; antes cada
+ * uma escrevia o COALESCE à mão.
+ */
+export function dataDeOcorrencia(alias = ''): string {
+  const c = pref(alias)
+  return `COALESCE(${c}data, ${c}vencimento)`
+}
+
 /** Mês de competência ('01'–'12') como expressão SQL. */
 export function competenciaMes(alias = ''): string {
   const c = pref(alias)
