@@ -1,3 +1,4 @@
+import { ativo } from '../lib/ativos'
 import { Hono } from 'hono'
 import { verificarConquistasParaUsuario } from './conquistas'
 import { comparaSegura, emitirToken, validarToken } from '../lib/seguranca'
@@ -472,8 +473,8 @@ function adminPanel() {
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>VerdeMais Admin</title>
-<link href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.4.0/css/all.min.css" rel="stylesheet">
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<link rel="stylesheet" href="${ativo('/static/vendor/fontawesome.min.css')}">
+<script src="${ativo('/static/vendor/chart.umd.min.js')}"></script>
 <style>
   *{margin:0;padding:0;box-sizing:border-box}
   body{font-family:'Segoe UI',system-ui,sans-serif;background:#0a0a14;color:#e0e0e0;min-height:100vh}
@@ -708,7 +709,7 @@ function adminPanel() {
 
 <div class="toast" id="toast"></div>
 
-<script src="/static/admin.js"></script>
+<script src="${ativo('/static/admin.js')}"></script>
 </body>
 </html>`
 }

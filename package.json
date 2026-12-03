@@ -13,19 +13,27 @@
     "db:importar-d1": "node scripts/migrar-d1-para-neon.mjs",
     "cron": "node dist-node/cron.js",
     "test": "esbuild tests/*.test.ts --bundle --platform=node --format=esm --target=node20 --packages=external --outdir=dist-tests --out-extension:.js=.mjs --log-level=error && node --test dist-tests/*.mjs",
-    "test:e2e": "bash scripts/e2e.sh"
+    "test:e2e": "bash scripts/e2e.sh",
+    "vendor": "node scripts/vendor.mjs"
   },
   "dependencies": {
-    "hono": "^4.12.5",
     "@hono/node-server": "^1.13.7",
+    "hono": "^4.12.5",
     "pg": "^8.13.1"
   },
   "devDependencies": {
+    "@fontsource/inter": "^5.3.0",
+    "@fontsource/jetbrains-mono": "^5.3.0",
+    "@fortawesome/fontawesome-free": "^6.4.0",
     "@types/node": "^22.10.2",
     "@types/pg": "^8.11.10",
+    "axios": "^1.6.0",
+    "chart.js": "^4.4.3",
+    "esbuild": "^0.24.2",
+    "tailwindcss": "^3.4.17",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2",
-    "esbuild": "^0.24.2"
+    "xlsx": "^0.18.5"
   },
   "engines": {
     "node": ">=20"

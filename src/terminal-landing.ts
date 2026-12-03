@@ -1,3 +1,4 @@
+import { ativo } from './lib/ativos'
 export function terminalLandingPage() {
   return `<!DOCTYPE html>
 <html lang="pt-BR">
@@ -8,11 +9,9 @@ export function terminalLandingPage() {
   <meta name="description" content="Organize receitas, despesas, cartões, metas e investimentos em um só lugar com o VerdeMais.">
   <meta name="theme-color" content="#0A0F0C">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
-  <link href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.4.0/css/all.min.css" rel="stylesheet">
-  <link rel="stylesheet" href="/static/terminal-public.css?v=20260903-2">
+  <link rel="stylesheet" href="${ativo('/static/vendor/fonts.css')}">
+  <link rel="stylesheet" href="${ativo('/static/vendor/fontawesome.min.css')}">
+  <link rel="stylesheet" href="${ativo('/static/terminal-public.css')}">
 </head>
 <body class="terminal-home">
   <header class="terminal-nav">

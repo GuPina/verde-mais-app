@@ -10522,7 +10522,7 @@ const VM = {
       if (!window.XLSX) {
         await new Promise((resolve, reject) => {
           const s = document.createElement('script')
-          s.src = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js'
+          s.src = '/static/vendor/xlsx.full.min.js'
           s.onload = resolve; s.onerror = reject
           document.head.appendChild(s)
         })

@@ -1,3 +1,4 @@
+import { ativo } from './lib/ativos'
 import { Hono } from 'hono'
 import { cors } from 'hono/cors'
 import authRoutes from './routes/auth'
@@ -226,9 +227,9 @@ function landingPage() {
   <title>VerdeMais – Organize hoje. Conquiste amanhã.</title>
   <meta name="description" content="VerdeMais é seu mentor financeiro digital. Organize suas finanças, trace metas e construa patrimônio com estratégia.">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <script src="https://cdn.tailwindcss.com"></script>
-  <link href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.4.0/css/all.min.css" rel="stylesheet">
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <link rel="stylesheet" href="${ativo('/static/vendor/tailwind.css')}">
+  <link rel="stylesheet" href="${ativo('/static/vendor/fontawesome.min.css')}">
+  <script src="${ativo('/static/vendor/chart.umd.min.js')}"></script>
   <style>
     :root {
       --verde: #208040;
@@ -661,17 +662,17 @@ function appShell() {
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>VerdeMais – Finanças</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <script src="https://cdn.tailwindcss.com"></script>
-  <link href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.4.0/css/all.min.css" rel="stylesheet">
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/axios@1.6.0/dist/axios.min.js"></script>
-  <link rel="stylesheet" href="/static/app.css?v=20260915-1">
-  <link rel="stylesheet" href="/static/terminal-public.css?v=20260915-1">
-  <link rel="stylesheet" href="/static/terminal-dashboard.css?v=20260903-1">
-  <link rel="stylesheet" href="/static/terminal-onboarding.css?v=20260827-1">
-  <link rel="stylesheet" href="/static/terminal-screens.css?v=20261202-1">
-  <link rel="stylesheet" href="/static/terminal-ds.css?v=20260915-1">
-  <link rel="stylesheet" href="/static/terminal-motion.css?v=20260901-1">
+  <link rel="stylesheet" href="${ativo('/static/vendor/tailwind.css')}">
+  <link rel="stylesheet" href="${ativo('/static/vendor/fontawesome.min.css')}">
+  <script src="${ativo('/static/vendor/chart.umd.min.js')}"></script>
+  <script src="${ativo('/static/vendor/axios.min.js')}"></script>
+  <link rel="stylesheet" href="${ativo('/static/app.css')}">
+  <link rel="stylesheet" href="${ativo('/static/terminal-public.css')}">
+  <link rel="stylesheet" href="${ativo('/static/terminal-dashboard.css')}">
+  <link rel="stylesheet" href="${ativo('/static/terminal-onboarding.css')}">
+  <link rel="stylesheet" href="${ativo('/static/terminal-screens.css')}">
+  <link rel="stylesheet" href="${ativo('/static/terminal-ds.css')}">
+  <link rel="stylesheet" href="${ativo('/static/terminal-motion.css')}">
 </head>
 <body>
   <div id="app">
@@ -682,44 +683,44 @@ function appShell() {
       </div>
     </div>
   </div>
-  <script src="/static/terminal-auth.js?v=20260827-2"></script>
-  <script src="/static/terminal-dashboard.js?v=20260916-2"></script>
-  <script src="/static/terminal-onboarding.js?v=20260827-1"></script>
-  <script src="/static/terminal-metas.js?v=20260829-1"></script>
-  <script src="/static/terminal-orcamentos.js?v=20260829-1"></script>
-  <script src="/static/terminal-recorrencias.js?v=20261108-1"></script>
-  <script src="/static/terminal-lembretes.js?v=20260909-1"></script>
-  <script src="/static/terminal-desafio.js?v=20260902-1"></script>
-  <script src="/static/terminal-investimentos.js?v=20260909-1"></script>
-  <script src="/static/terminal-patrimonio.js?v=20260902-1"></script>
-  <script src="/static/terminal-analise-cartoes.js?v=20260901-5"></script>
-  <script src="/static/terminal-cartoes.js?v=20260918-2"></script>
-  <script src="/static/terminal-aportes.js?v=20260914-5"></script>
-  <script src="/static/terminal-reserva.js?v=20260914-5"></script>
-  <script src="/static/terminal-reservas-esp.js?v=20260909-1"></script>
-  <script src="/static/terminal-financiamentos.js?v=20261105-2"></script>
-  <script src="/static/terminal-emprestimos.js?v=20260910-4"></script>
-  <script src="/static/terminal-antecipacao.js?v=20260909-1"></script>
-  <script src="/static/terminal-recebimentos.js?v=20261203-1"></script>
-  <script src="/static/terminal-diagnostico.js?v=20260916-2"></script>
-  <script src="/static/terminal-projecao.js?v=20260914-5"></script>
-  <script src="/static/terminal-comparativo.js?v=20260831-1"></script>
-  <script src="/static/terminal-relatorios.js?v=20260831-7"></script>
-  <script src="/static/terminal-simulacao.js?v=20260831-1"></script>
-  <script src="/static/terminal-regra.js?v=20260914-5"></script>
-  <script src="/static/terminal-amortizacao.js?v=20260831-1"></script>
-  <script src="/static/terminal-perfil.js?v=20260831-2"></script>
-  <script src="/static/terminal-alertas-cartao.js?v=20260831-2"></script>
-  <script src="/static/terminal-despesas-compartilhadas.js?v=20260909-1"></script>
-  <script src="/static/terminal-conquistas.js?v=20260902-1"></script>
-  <script src="/static/terminal-tags.js?v=20260909-1"></script>
-  <script src="/static/terminal-organizador.js?v=20260914-3"></script>
-  <script src="/static/terminal-assinaturas-fantasma.js?v=20260909-1"></script>
-  <script src="/static/terminal-compras-fantasma.js?v=20260831-3"></script>
-  <script src="/static/terminal-importacao.js?v=20260909-1"></script>
-  <script src="/static/terminal-assistente.js?v=20260909-1"></script>
-  <script src="/static/terminal-anim.js?v=20260901-1"></script>
-  <script src="/static/app.js?v=20261105-2"></script>
+  <script src="${ativo('/static/terminal-auth.js')}"></script>
+  <script src="${ativo('/static/terminal-dashboard.js')}"></script>
+  <script src="${ativo('/static/terminal-onboarding.js')}"></script>
+  <script src="${ativo('/static/terminal-metas.js')}"></script>
+  <script src="${ativo('/static/terminal-orcamentos.js')}"></script>
+  <script src="${ativo('/static/terminal-recorrencias.js')}"></script>
+  <script src="${ativo('/static/terminal-lembretes.js')}"></script>
+  <script src="${ativo('/static/terminal-desafio.js')}"></script>
+  <script src="${ativo('/static/terminal-investimentos.js')}"></script>
+  <script src="${ativo('/static/terminal-patrimonio.js')}"></script>
+  <script src="${ativo('/static/terminal-analise-cartoes.js')}"></script>
+  <script src="${ativo('/static/terminal-cartoes.js')}"></script>
+  <script src="${ativo('/static/terminal-aportes.js')}"></script>
+  <script src="${ativo('/static/terminal-reserva.js')}"></script>
+  <script src="${ativo('/static/terminal-reservas-esp.js')}"></script>
+  <script src="${ativo('/static/terminal-financiamentos.js')}"></script>
+  <script src="${ativo('/static/terminal-emprestimos.js')}"></script>
+  <script src="${ativo('/static/terminal-antecipacao.js')}"></script>
+  <script src="${ativo('/static/terminal-recebimentos.js')}"></script>
+  <script src="${ativo('/static/terminal-diagnostico.js')}"></script>
+  <script src="${ativo('/static/terminal-projecao.js')}"></script>
+  <script src="${ativo('/static/terminal-comparativo.js')}"></script>
+  <script src="${ativo('/static/terminal-relatorios.js')}"></script>
+  <script src="${ativo('/static/terminal-simulacao.js')}"></script>
+  <script src="${ativo('/static/terminal-regra.js')}"></script>
+  <script src="${ativo('/static/terminal-amortizacao.js')}"></script>
+  <script src="${ativo('/static/terminal-perfil.js')}"></script>
+  <script src="${ativo('/static/terminal-alertas-cartao.js')}"></script>
+  <script src="${ativo('/static/terminal-despesas-compartilhadas.js')}"></script>
+  <script src="${ativo('/static/terminal-conquistas.js')}"></script>
+  <script src="${ativo('/static/terminal-tags.js')}"></script>
+  <script src="${ativo('/static/terminal-organizador.js')}"></script>
+  <script src="${ativo('/static/terminal-assinaturas-fantasma.js')}"></script>
+  <script src="${ativo('/static/terminal-compras-fantasma.js')}"></script>
+  <script src="${ativo('/static/terminal-importacao.js')}"></script>
+  <script src="${ativo('/static/terminal-assistente.js')}"></script>
+  <script src="${ativo('/static/terminal-anim.js')}"></script>
+  <script src="${ativo('/static/app.js')}"></script>
   <script>
     // Registrar Service Worker para notificações push
     if ('serviceWorker' in navigator) {
