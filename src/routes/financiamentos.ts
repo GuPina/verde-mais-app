@@ -1,3 +1,4 @@
+import { agoraBR, hojeBR } from '../lib/hoje'
 import { transacional } from '../lib/transacional'
 import { Hono } from 'hono'
 import { requireAuth } from './auth'
@@ -359,8 +360,8 @@ financiamentos.post('/', requireAuth, transacional, async (c) => {
   // ── Tags automáticas para as despesas geradas ──────────────────────────
   try {
     const despGeradas = await c.env.DB.prepare(
-      `SELECT id FROM despesas WHERE user_id=? AND observacoes LIKE ? ORDER BY id ASC`
-    ).bind(user.id, `Financiamento automático #${finId} %`).all<{id:number}>()
+      `SELECT id FROM despesas WHERE user_id=? AND origem_tipo = 'financiamento' AND origem_id = ? ORDER BY id ASC`
+    ).bind(user.id, Number(finId)).all<{id:number}>()
     const despIds = (despGeradas.results || []).map(r => r.id)
     if (despIds.length > 0) {
       const tagFinId  = await ensureTag(c.env.DB, user.id, 'Financiamento', COR_MODULO.financiamento)
@@ -497,7 +498,7 @@ financiamentos.patch('/:id/parcela', requireAuth, async (c) => {
   const parcelasRestantes = fin.numero_parcelas - novasParcelas
   const dataBase = new Date()
   dataBase.setMonth(dataBase.getMonth() + parcelasRestantes)
-  const novaDataFim = status === 'quitado' ? new Date().toISOString().split('T')[0] : dataBase.toISOString().split('T')[0]
+  const novaDataFim = status === 'quitado' ? hojeBR() : dataBase.toISOString().split('T')[0]
 
   // Para SAC: atualizar valor_parcela com a próxima parcela calculada
   const proxParcelaSAC = sistema === 'sac' || sistema === 'sacre'
@@ -510,8 +511,8 @@ financiamentos.patch('/:id/parcela', requireAuth, async (c) => {
 
   // Marcar despesa correspondente como paga (se existir)
   await c.env.DB.prepare(
-    `UPDATE despesas SET status='pago' WHERE user_id=? AND categoria='Financiamento' AND parcela_atual=? AND status='pendente' AND observacoes LIKE ?`
-  ).bind(user.id, novasParcelas, `%Financiamento automático #${id} %`).run()
+    `UPDATE despesas SET status='pago' WHERE user_id=? AND categoria='Financiamento' AND parcela_atual=? AND status='pendente' AND origem_tipo = 'financiamento' AND origem_id = ?`
+  ).bind(user.id, novasParcelas, Number(id)).run()
 
   if (status === 'quitado') await verificarConquista(c.env.DB, user.id, 'sem_dividas')
 
@@ -566,7 +567,7 @@ financiamentos.patch('/:id/amortizacao', requireAuth, transacional, async (c) =>
   const parcelasRestAmort = fin.numero_parcelas - novasParcelas
   const dataBaseAmort = new Date()
   dataBaseAmort.setMonth(dataBaseAmort.getMonth() + parcelasRestAmort)
-  const novaDataFimAmort = status === 'quitado' ? new Date().toISOString().split('T')[0] : dataBaseAmort.toISOString().split('T')[0]
+  const novaDataFimAmort = status === 'quitado' ? hojeBR() : dataBaseAmort.toISOString().split('T')[0]
 
   // Para SAC: recalcular próxima parcela com novo saldo
   const sistemaAmort = (fin.sistema_amortizacao || 'price').toLowerCase()
@@ -580,7 +581,7 @@ financiamentos.patch('/:id/amortizacao', requireAuth, transacional, async (c) =>
   ).bind(novoSaldoVal, novasParcelas, status, novaDataFimAmort, proxParcelaAmort, id, user.id).run()
 
   // Registrar como despesa
-  const hoje = new Date().toISOString().split('T')[0]
+  const hoje = hojeBR()
   await c.env.DB.prepare(
     `INSERT INTO despesas (user_id, descricao, data, categoria, valor, status, fixa_ou_variavel, observacoes, meio_pagamento)
      VALUES (?, ?, ?, ?, ?, 'pago', 'variavel', ?, 'transferencia')`
@@ -590,8 +591,8 @@ financiamentos.patch('/:id/amortizacao', requireAuth, transacional, async (c) =>
   if (novasPorAntecipacao > 0) {
     for (let p = fin.parcelas_pagas + 1; p <= novasParcelas; p++) {
       await c.env.DB.prepare(
-        `UPDATE despesas SET status='pago' WHERE user_id=? AND categoria='Financiamento' AND parcela_atual=? AND status='pendente' AND observacoes LIKE ?`
-      ).bind(user.id, p, `%Financiamento automático #${id} %`).run()
+        `UPDATE despesas SET status='pago' WHERE user_id=? AND categoria='Financiamento' AND parcela_atual=? AND status='pendente' AND origem_tipo = 'financiamento' AND origem_id = ?`
+      ).bind(user.id, p, Number(id)).run()
     }
   }
 
@@ -626,8 +627,8 @@ financiamentos.delete('/:id', requireAuth, async (c) => {
 
   // Remove despesas automáticas vinculadas (todas, pagas ou pendentes)
   await c.env.DB.prepare(
-    `DELETE FROM despesas WHERE user_id = ? AND categoria = 'Financiamento' AND observacoes LIKE ?`
-  ).bind(user.id, `%Financiamento automático #${id} %`).run()
+    `DELETE FROM despesas WHERE user_id = ? AND categoria = 'Financiamento' AND origem_tipo = 'financiamento' AND origem_id = ?`
+  ).bind(user.id, Number(id)).run()
 
   // Remove parcelas de entrada vinculadas
   await c.env.DB.prepare(
@@ -780,7 +781,7 @@ financiamentos.get('/:id/evolucao-saldo', requireAuth, async (c) => {
   let totalJurosAcum = 0
   let totalAmortAcum = 0
 
-  const hoje = new Date()
+  const hoje = agoraBR()
 
   // Ponto 0: situação atual
   pontos.push({
@@ -918,7 +919,7 @@ financiamentos.get('/:id/simulacao-fgts', requireAuth, async (c) => {
 // Painel do financiamento: o que foi pago de verdade, por papel (lib/imobiliario)
 // ═════════════════════════════════════════════════════════════════════════════
 
-const hojeBRFin = () => new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10)
+const hojeBRFin = () => hojeBR()
 
 async function finDoUsuario(db: D1Database, userId: number, idBruto: string) {
   const id = parseId(idBruto)

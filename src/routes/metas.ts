@@ -1,3 +1,4 @@
+import { agoraBR, hojeBR } from '../lib/hoje'
 import { transacional } from '../lib/transacional'
 import { Hono } from 'hono'
 import { requireAuth } from './auth'
@@ -55,7 +56,7 @@ metas.get('/', requireAuth, async (c) => {
   const result = await c.env.DB.prepare(query).bind(...params).all()
 
   // Buscar aporte já realizado neste mês para cada meta (corrige cálculo de mensalidade)
-  const hoje = new Date()
+  const hoje = agoraBR()
   const mesAtual  = hoje.getMonth() + 1
   const anoAtual  = hoje.getFullYear()
   const inicioMes = `${anoAtual}-${String(mesAtual).padStart(2, '0')}-01`
@@ -215,7 +216,7 @@ metas.post('/', requireAuth, async (c) => {
   // Prazo no passado: uma meta é um compromisso com o futuro. Aceitar
   // 2020-01-01 gerava meta nascida vencida, com progresso e projeção sem
   // sentido. A comparação é por string porque as duas datas são ISO.
-  const hojeISO = new Date().toISOString().split('T')[0]
+  const hojeISO = hojeBR()
   if (dataMetaISO < hojeISO) {
     return c.json({
       error: 'O prazo da meta está no passado. Escolha uma data futura.',

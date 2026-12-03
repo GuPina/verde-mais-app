@@ -1,3 +1,4 @@
+import { agoraBR, anoBR, hojeBR, mesNumBR } from '../lib/hoje'
 import { transacional } from '../lib/transacional'
 import { Hono } from 'hono'
 import { sqlLimiteDisponivel } from '../lib/limite-cartao'
@@ -45,12 +46,12 @@ function dataValida(s: any): boolean {
 async function reverterAntecipacao(db: D1Database, userId: number, id: number) {
   // 1. remove a despesa [Antecipado] criada por esta antecipação
   await db.prepare(
-    `DELETE FROM despesas WHERE user_id=? AND observacoes LIKE ?`
-  ).bind(userId, `%[Antecipacao #${id} ]%`).run().catch(() => {})
+    `DELETE FROM despesas WHERE user_id=? AND origem_tipo = 'antecipacao' AND origem_id = ?`
+  ).bind(userId, Number(id)).run().catch(() => {})
   // 2. restaura as despesas originais que esta antecipação cancelou
   await db.prepare(
-    `UPDATE despesas SET status='pendente' WHERE user_id=? AND status='cancelado' AND observacoes LIKE ?`
-  ).bind(userId, `%antecipacao #${id}]%`).run().catch(() => {})
+    `UPDATE despesas SET status='pendente' WHERE user_id=? AND status='cancelado' AND antecipacao_id = ?`
+  ).bind(userId, Number(id)).run().catch(() => {})
 }
 
 // ── GET /api/antecipacao — listar antecipações ────────────────────────────
@@ -165,7 +166,6 @@ antecipacao.post('/', requireAuth, transacional, async (c) => {
       const anoStr   = dtParts[0] || ''
       const mesPad   = dtParts[1] || ''
       if (anoStr && mesPad) {
-        const tipoLabel = tipo === 'emprestimo' ? 'Empréstimo' : 'Financiamento'
         await c.env.DB.prepare(
           `UPDATE despesas SET status='cancelado',
               observacoes=COALESCE(observacoes||' ','') || '[Antecipado - ver antecipacao #${antecipacaoId}]'
@@ -173,8 +173,8 @@ antecipacao.post('/', requireAuth, transacional, async (c) => {
              AND strftime('%m', COALESCE(vencimento, data)) = ?
              AND strftime('%Y', COALESCE(vencimento, data)) = ?
              AND ABS(valor - ?) < 0.02
-             AND observacoes LIKE ?`
-        ).bind(user.id, mesPad, anoStr, valorTotal, `%${tipoLabel} automático%`).run().catch(() => {})
+             AND origem_tipo = ?`
+        ).bind(user.id, mesPad, anoStr, valorTotal, tipo === 'emprestimo' ? 'emprestimo' : 'financiamento').run().catch(() => {})
       }
     }
 
@@ -389,7 +389,7 @@ antecipacao.patch('/:id/status', requireAuth, transacional, async (c) => {
 
   // Ao confirmar: criar despesa no mês atual (se ainda não criada)
   if (status === 'antecipada' && ant.status !== 'antecipada') {
-    const dataRef = ant.data_antecipacao || new Date().toISOString().split('T')[0]
+    const dataRef = ant.data_antecipacao || hojeBR()
     const categ = ant.tipo === 'fatura_cartao' ? 'Fatura Cartão'
                 : ant.tipo === 'financiamento'  ? 'Financiamento'
                 : ant.tipo === 'emprestimo'     ? 'Empréstimo'
@@ -419,7 +419,6 @@ antecipacao.patch('/:id/status', requireAuth, transacional, async (c) => {
       const anoStr       = dtParts[0] || ''
       const mesPad       = dtParts[1] || ''
       if (anoStr && mesPad) {
-        const tipoLabel = ant.tipo === 'emprestimo' ? 'Empréstimo' : 'Financiamento'
         await c.env.DB.prepare(
           `UPDATE despesas SET status='cancelado',
               observacoes=COALESCE(observacoes||' ','') || '[Antecipado - ver antecipacao #${id}]'
@@ -427,8 +426,8 @@ antecipacao.patch('/:id/status', requireAuth, transacional, async (c) => {
              AND strftime('%m', COALESCE(vencimento, data)) = ?
              AND strftime('%Y', COALESCE(vencimento, data)) = ?
              AND ABS(valor - ?) < 0.02
-             AND observacoes LIKE ?`
-        ).bind(user.id, mesPad, anoStr, ant.valor_total, `%${tipoLabel} automático%`).run().catch(() => {})
+             AND origem_tipo = ?`
+        ).bind(user.id, mesPad, anoStr, ant.valor_total, ant.tipo === 'emprestimo' ? 'emprestimo' : 'financiamento').run().catch(() => {})
       }
     }
 
@@ -444,8 +443,8 @@ antecipacao.patch('/:id/status', requireAuth, transacional, async (c) => {
       } else {
         const dataVenc = ant.data_vencimento_original || ant.data_antecipacao
         const dtParts  = dataVenc ? dataVenc.split('-') : []
-        anoStr = dtParts[0] || String(new Date().getFullYear())
-        mesPad = dtParts[1] || String(new Date().getMonth() + 1).padStart(2,'0')
+        anoStr = dtParts[0] || String(anoBR())
+        mesPad = dtParts[1] || String(mesNumBR()).padStart(2,'0')
       }
       const cartaoId = ant.referencia_id
 
@@ -513,7 +512,7 @@ antecipacao.get('/sugestoes', requireAuth, async (c) => {
   ).bind(user.id, user.id).all<any>()
 
   // Calcular economia estimada (1% do valor por mês antecipado como estimativa)
-  const hoje = new Date()
+  const hoje = agoraBR()
   const sugestoes = (rows.results || []).map((d: any) => {
     const venc = new Date(d.vencimento + 'T12:00:00')
     const diasAntecipados = Math.max(1, Math.floor((venc.getTime() - hoje.getTime()) / 86400000))
@@ -699,7 +698,7 @@ antecipacao.post('/recebimentos/:id/reorganizar', requireAuth, transacional, asy
     ? String(pendentes[0].data_prevista).slice(0, 10) : null
   const inicio = data_inicio
     || proximaPendente
-    || (ultimaRecebida ? somarMeses(ultimaRecebida, 1) : new Date().toISOString().slice(0, 10))
+    || (ultimaRecebida ? somarMeses(ultimaRecebida, 1) : hojeBR())
 
   const base = recebidas.length
     ? Math.max(...recebidas.map(p => Number(p.numero_parcela) || 0)) : 0
@@ -810,7 +809,7 @@ antecipacao.patch('/recebimentos/parcelas/:id/receber', requireAuth, transaciona
   if (parcela.status === 'recebida')
     return c.json({ error: 'Esta parcela já foi recebida.' }, 400)
 
-  const dataRec = data_recebimento || new Date().toISOString().split('T')[0]
+  const dataRec = data_recebimento || hojeBR()
   if (data_recebimento && !dataValida(data_recebimento)) return c.json({ error: 'Data de recebimento inválida.' }, 400)
   // RP2: valor_real, quando informado, precisa ser > 0 (não cria receita negativa)
   // O previsto é o MÍNIMO contratual desta parcela. Antes da migração 0009 ele
@@ -969,8 +968,8 @@ antecipacao.delete('/recebimentos/:id', requireAuth, transacional, async (c) => 
 
   // RP3: cascata de verdade — estorna as receitas geradas e remove as parcelas
   await c.env.DB.prepare(
-    `DELETE FROM receitas WHERE user_id=? AND categoria='Recebimento Parcelado' AND observacoes LIKE ?`
-  ).bind(user.id, `%[recebimento #${id} parcela%`).run().catch(() => {})
+    `DELETE FROM receitas WHERE user_id=? AND categoria='Recebimento Parcelado' AND origem_tipo = 'recebimento' AND origem_id = ?`
+  ).bind(user.id, Number(id)).run().catch(() => {})
   await c.env.DB.prepare(
     `DELETE FROM recebimentos_parcelas WHERE recebimento_id=? AND user_id=?`
   ).bind(id, user.id).run().catch(() => {})

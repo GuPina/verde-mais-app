@@ -1,3 +1,4 @@
+import { agoraBR, hojeBR } from './hoje'
 /**
  * VerdeMais — métricas: uma conta, um dono
  * ============================================================================
@@ -107,7 +108,7 @@ export interface JanelaHistorica {
 export async function janelaHistorica(
   db: D1Database, userId: number, limite = 12,
 ): Promise<JanelaHistorica> {
-  const hoje = new Date()
+  const hoje = agoraBR()
   const mesAtual = hoje.getMonth() + 1
   const anoAtual = hoje.getFullYear()
 
@@ -311,7 +312,7 @@ export interface Dividas {
  * balanço soma tudo, o comprometimento só olha o que já está saindo.
  */
 export async function dividas(db: D1Database, userId: number): Promise<Dividas> {
-  const hojeISO = new Date().toISOString().slice(0, 10)
+  const hojeISO = hojeBR()
   const lista: Divida[] = []
 
   const cartoes = await db.prepare(
@@ -393,7 +394,7 @@ export interface Prestacoes {
  * gerou. Casar por categoria pega o que só tem nome parecido.
  */
 export async function prestacoes(db: D1Database, userId: number): Promise<Prestacoes> {
-  const hoje = new Date()
+  const hoje = agoraBR()
   const mesStr = String(hoje.getMonth() + 1).padStart(2, '0')
   const anoStr = String(hoje.getFullYear())
   const detalhe: Prestacoes['detalhe'] = []

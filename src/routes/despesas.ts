@@ -1,3 +1,4 @@
+import { hojeBR, mesBR } from '../lib/hoje'
 import { transacional } from '../lib/transacional'
 import { Hono } from 'hono'
 import { requireAuth } from './auth'
@@ -233,7 +234,7 @@ despesas.get('/categorias-disponiveis', requireAuth, async (c) => {
 // cai no mês e no ano, e as compras que geraram esses juros.
 despesas.get('/juros', requireAuth, async (c) => {
   const user = c.get('user')
-  const hoje = new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10)
+  const hoje = hojeBR()
   const ano = /^\d{4}$/.test(c.req.query('ano') || '') ? c.req.query('ano')! : hoje.slice(0, 4)
   const mes = /^(0?[1-9]|1[0-2])$/.test(c.req.query('mes') || '') ? String(Number(c.req.query('mes'))).padStart(2, '0') : null
   const linhas = await c.env.DB.prepare(
@@ -731,7 +732,7 @@ despesas.patch('/batch-status', requireAuth, transacional, async (c) => {
   if (rows.length === 0) return c.json({ success: true, atualizadas: 0, message: 'Nenhuma despesa pendente encontrada.' })
 
   let atualizadas = 0
-  const dataPagamento = new Date().toISOString().split('T')[0]
+  const dataPagamento = hojeBR()
   for (const d of rows) {
     await c.env.DB.prepare('UPDATE despesas SET status = ?, data_pagamento = ? WHERE id = ? AND user_id = ?').bind(status, status === 'pago' ? dataPagamento : null, d.id, user.id).run()
     if (d.cartao_id && status === 'pago') {
@@ -752,7 +753,7 @@ despesas.patch('/bulk-pagar', requireAuth, transacional, async (c) => {
 
   const dataPagamento = body?.data_pagamento !== undefined
     ? normalizarData(body.data_pagamento)
-    : new Date().toISOString().split('T')[0]
+    : hojeBR()
   if (!dataPagamento) return c.json({ error: ERRO_DATA }, 400)
   let atualizadas = 0
   for (const id of ids) {
@@ -881,7 +882,7 @@ despesas.put('/:id', requireAuth, transacional, async (c) => {
   if (!dataISO) return c.json({ error: ERRO_DATA }, 400)
   const dataPagamentoISO = data_pagamento !== undefined && data_pagamento !== null && data_pagamento !== ''
     ? normalizarData(data_pagamento)
-    : new Date().toISOString().split('T')[0]
+    : hojeBR()
   if (status === 'pago' && !dataPagamentoISO) return c.json({ error: ERRO_DATA }, 400)
   const valorEditNum = parseValorPositivo(valor)
   if (valorEditNum === null) return c.json({ error: `Valor inválido — informe um número maior que zero e menor que R$ ${MAX_VALOR.toLocaleString('pt-BR')}.` }, 400)
@@ -1106,7 +1107,7 @@ despesas.patch('/:id/status', requireAuth, async (c) => {
 
   // B8/M-D2: validar enum de status antes de qualquer query
   if (!status || !STATUS_VALIDOS.includes(status)) return c.json({ error: `Status inválido. Use: ${STATUS_VALIDOS.join(', ')}` }, 400)
-  const dataPagamentoISO = data_pagamento !== undefined ? normalizarData(data_pagamento) : new Date().toISOString().split('T')[0]
+  const dataPagamentoISO = data_pagamento !== undefined ? normalizarData(data_pagamento) : hojeBR()
   if (status === 'pago' && !dataPagamentoISO) return c.json({ error: ERRO_DATA }, 400)
 
   const existing = await c.env.DB.prepare(
@@ -1139,7 +1140,7 @@ despesas.patch('/:id/status', requireAuth, async (c) => {
   // Conquistas: disciplinado (7 dias consecutivos com despesas pagas) e poupador
   if (status === 'pago') {
     try {
-      const mes = new Date().toISOString().slice(0, 7) // YYYY-MM
+      const mes = mesBR() // YYYY-MM
 
       // BUG 1.5 FIX: disciplinado = 7 dias consecutivos com pelo menos 1 despesa paga
       // Usar JULIANDAY para verificar consecutividade
@@ -1240,7 +1241,7 @@ despesas.patch('/:id', requireAuth, async (c) => {
   if (status !== undefined) {
     sets.push('status=?'); vals.push(status)
     const dataBaixaRaw = data_pagamento ?? (!camposDeEdicao ? dataBody : undefined)
-    const dataBaixaISO = dataBaixaRaw !== undefined ? normalizarData(dataBaixaRaw) : new Date().toISOString().split('T')[0]
+    const dataBaixaISO = dataBaixaRaw !== undefined ? normalizarData(dataBaixaRaw) : hojeBR()
     if (status === 'pago' && !dataBaixaISO) return c.json({ error: ERRO_DATA }, 400)
     sets.push('data_pagamento=?'); vals.push(status === 'pago' ? dataBaixaISO : null)
   }

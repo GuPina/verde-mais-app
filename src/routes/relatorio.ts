@@ -1,3 +1,4 @@
+import { agoraBR, anoBR } from '../lib/hoje'
 import { Hono } from 'hono'
 import { requireAuth } from './auth'
 import { getLimites as getPlanLimits } from './planos'
@@ -29,7 +30,7 @@ relatorio.get('/dados', requireAuth, async (c) => {
     }, 403)
   }
 
-  const hoje = new Date()
+  const hoje = agoraBR()
   const mes  = parseInt(c.req.query('mes') || String(hoje.getMonth() + 1))
   const ano  = parseInt(c.req.query('ano') || String(hoje.getFullYear()))
   // RL4: nunca deixar "undefined/2026" ou "Agosto/NaN" chegar ao título do PDF/Excel
@@ -174,7 +175,7 @@ relatorio.get('/anual', requireAuth, async (c) => {
     }, 403)
   }
 
-  const ano  = parseInt(c.req.query('ano') || String(new Date().getFullYear()))
+  const ano  = parseInt(c.req.query('ano') || String(anoBR()))
   if (!Number.isInteger(ano) || ano < 2000 || ano > 2100)
     return c.json({ error: 'Ano inválido.' }, 400)
   const mN   = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez']

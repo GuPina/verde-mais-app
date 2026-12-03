@@ -1,3 +1,4 @@
+import { hojeBR } from '../lib/hoje'
 import { transacional } from '../lib/transacional'
 import { baseIA, modeloIA, fetchIA } from '../lib/ia'
 /**
@@ -506,7 +507,7 @@ async function dispensadas(db: D1Database, userId: number): Promise<Set<string>>
     const r = await db.prepare(
       `SELECT decisao_id, motivo, ate FROM organizador_dispensas WHERE user_id = ?`
     ).bind(userId).all()
-    const hoje = new Date().toISOString().slice(0, 10)
+    const hoje = hojeBR()
     const fora = new Set<string>()
     for (const d of ((r.results as any[]) || [])) {
       if (d.motivo === 'recusada') { fora.add(String(d.decisao_id)); continue }

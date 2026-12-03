@@ -1,3 +1,4 @@
+import { agoraBR, hojeBR } from '../lib/hoje'
 import { transacional } from '../lib/transacional'
 import { Hono } from 'hono'
 import { requireAuth } from './auth'
@@ -98,7 +99,7 @@ emprestimos.patch('/:id/quitado', requireAuth, async (c) => {
 
   const body = await c.req.json().catch(() => ({})) as any
   const observacoes = body?.observacoes || 'Quitação antecipada'
-  const hoje = new Date().toISOString().split('T')[0]
+  const hoje = hojeBR()
 
   await c.env.DB.prepare(
     'UPDATE emprestimos SET status=?, saldo_devedor=0, parcelas_pagas=numero_parcelas, valor_pago=valor_original, observacoes=? WHERE id=? AND user_id=?'
@@ -106,8 +107,8 @@ emprestimos.patch('/:id/quitado', requireAuth, async (c) => {
 
   // Marcar todas as despesas pendentes como pagas
   await c.env.DB.prepare(
-    `UPDATE despesas SET status='pago', data=? WHERE user_id=? AND categoria='Empréstimo' AND status='pendente' AND observacoes LIKE ?`
-  ).bind(hoje, user.id, `%Empréstimo automático #${id} %`).run()
+    `UPDATE despesas SET status='pago', data=? WHERE user_id=? AND categoria='Empréstimo' AND status='pendente' AND origem_tipo = 'emprestimo' AND origem_id = ?`
+  ).bind(hoje, user.id, Number(id)).run()
 
   await verificarConquista(c.env.DB, user.id, 'sem_dividas')
   if (emp.tipo === 'veiculo') await verificarConquista(c.env.DB, user.id, 'carro_quitado')
@@ -148,18 +149,17 @@ emprestimos.get('/', requireAuth, async (c) => {
   // estar certas (baixa que nunca chegou no contrato). O que o sistema pode
   // fazer é PARAR DE CALAR: contar os dois e mostrar a diferença.
   const baixas = await c.env.DB.prepare(
-    `SELECT observacoes, COUNT(*) as pagas FROM despesas
+    `SELECT origem_id, COUNT(*) as pagas FROM despesas
      WHERE user_id = ? AND categoria = 'Empréstimo' AND status = 'pago'
-       AND observacoes LIKE '%Empréstimo automático #%'
+       AND origem_tipo = 'emprestimo'
        AND descricao NOT LIKE '%Amortiza%'
-     GROUP BY observacoes`
+     GROUP BY origem_id`
   ).bind(user.id).all()
 
   const pagasPorEmprestimo: Record<number, number> = {}
   for (const row of ((baixas.results as any[]) || [])) {
-    const m = String(row.observacoes || '').match(/Empréstimo automático #(\d+)/)
-    if (!m) continue
-    const empId = Number(m[1])
+    const empId = Number(row.origem_id)
+    if (!empId) continue
     pagasPorEmprestimo[empId] = (pagasPorEmprestimo[empId] || 0) + Number(row.pagas || 0)
   }
 
@@ -329,8 +329,8 @@ emprestimos.post('/', requireAuth, transacional, async (c) => {
   // ── Tags automáticas para as despesas geradas ──────────────────────────
   try {
     const despGeradas = await c.env.DB.prepare(
-      `SELECT id FROM despesas WHERE user_id=? AND observacoes LIKE ? ORDER BY id ASC`
-    ).bind(user.id, `Empréstimo automático #${empId} %`).all<{id:number}>()
+      `SELECT id FROM despesas WHERE user_id=? AND origem_tipo = 'emprestimo' AND origem_id = ? ORDER BY id ASC`
+    ).bind(user.id, Number(empId)).all<{id:number}>()
     const despIds = (despGeradas.results || []).map(r => r.id)
     if (despIds.length > 0) {
       const tagEmpId  = await ensureTag(c.env.DB, user.id, 'Empréstimo', COR_MODULO.emprestimo)
@@ -427,8 +427,8 @@ emprestimos.put('/:id', requireAuth, async (c) => {
     // inteiros explícitos: o da esquerda pelo CAST duplo, o da direita porque
     // vai como string já formada.
     `UPDATE despesas SET valor = ?, descricao = REPLACE(descricao, SUBSTR(descricao, INSTR(descricao, '(')), '') || '(' || CAST(CAST(parcela_atual AS INTEGER) AS TEXT) || '/' || ? || ')'
-     WHERE user_id = ? AND categoria = 'Empréstimo' AND status = 'pendente' AND observacoes LIKE ?`
-  ).bind(parseFloat(valor_parcela), String(parseInt(numero_parcelas)), user.id, `%Empréstimo automático #${id} %`).run()
+     WHERE user_id = ? AND categoria = 'Empréstimo' AND status = 'pendente' AND origem_tipo = 'emprestimo' AND origem_id = ?`
+  ).bind(parseFloat(valor_parcela), String(parseInt(numero_parcelas)), user.id, Number(id)).run()
 
   return c.json({ success: true, saldo_devedor: saldoDevedor, saldo_origem: saldoFoiInformadoPut ? 'informado' : 'calculado', message: 'Empréstimo atualizado!' })
 })
@@ -470,8 +470,8 @@ emprestimos.patch('/:id/parcela', requireAuth, async (c) => {
   // Marcar a despesa correspondente como paga (se existir)
   const parcelaNum = novasParcelas
   await c.env.DB.prepare(
-    `UPDATE despesas SET status='pago' WHERE user_id=? AND categoria='Empréstimo' AND parcela_atual=? AND status='pendente' AND observacoes LIKE ?`
-  ).bind(user.id, parcelaNum, `%Empréstimo automático #${id} %`).run()
+    `UPDATE despesas SET status='pago' WHERE user_id=? AND categoria='Empréstimo' AND parcela_atual=? AND status='pendente' AND origem_tipo = 'emprestimo' AND origem_id = ?`
+  ).bind(user.id, parcelaNum, Number(id)).run()
 
   if (status === 'quitado') {
     await verificarConquista(c.env.DB, user.id, 'sem_dividas')
@@ -527,8 +527,8 @@ emprestimos.patch('/:id/conciliar', requireAuth, async (c) => {
   const baixa = await c.env.DB.prepare(
     `SELECT COUNT(*) as pagas FROM despesas
      WHERE user_id = ? AND categoria = 'Empréstimo' AND status = 'pago'
-       AND observacoes LIKE ? AND descricao NOT LIKE '%Amortiza%'`
-  ).bind(user.id, `%Empréstimo automático #${id} %`).first() as any
+       AND origem_tipo = 'emprestimo' AND origem_id = ? AND descricao NOT LIKE '%Amortiza%'`
+  ).bind(user.id, Number(id)).first() as any
 
   const doInformado = corpo.parcelas_pagas !== undefined && corpo.parcelas_pagas !== null && corpo.parcelas_pagas !== ''
   const alvoBruto = doInformado ? Number(corpo.parcelas_pagas) : Number(baixa?.pagas || 0)
@@ -589,7 +589,7 @@ emprestimos.patch('/:id/amortizacao', requireAuth, transacional, async (c) => {
   ).bind(novoSaldoVal, novoValorPago, novasParcelas, status, id, user.id).run()
 
   // Registrar na tabela de despesas como pagamento extra
-  const hoje = new Date().toISOString().split('T')[0]
+  const hoje = hojeBR()
   await c.env.DB.prepare(
     `INSERT INTO despesas (user_id, descricao, data, categoria, valor, status, fixa_ou_variavel, observacoes, meio_pagamento)
      VALUES (?, ?, ?, ?, ?, 'pago', 'variavel', ?, 'transferencia')`
@@ -599,8 +599,8 @@ emprestimos.patch('/:id/amortizacao', requireAuth, transacional, async (c) => {
   if (novasPagasPorAntecipacao > 0) {
     for (let p = emp.parcelas_pagas + 1; p <= novasParcelas; p++) {
       await c.env.DB.prepare(
-        `UPDATE despesas SET status='pago' WHERE user_id=? AND categoria='Empréstimo' AND parcela_atual=? AND status='pendente' AND observacoes LIKE ?`
-      ).bind(user.id, p, `%Empréstimo automático #${id} %`).run()
+        `UPDATE despesas SET status='pago' WHERE user_id=? AND categoria='Empréstimo' AND parcela_atual=? AND status='pendente' AND origem_tipo = 'emprestimo' AND origem_id = ?`
+      ).bind(user.id, p, Number(id)).run()
     }
   }
 
@@ -687,8 +687,8 @@ emprestimos.delete('/:id', requireAuth, async (c) => {
 
   // Remove todas as despesas vinculadas (pagas e pendentes) com observacao referenciando este empréstimo
   await c.env.DB.prepare(
-    `DELETE FROM despesas WHERE user_id = ? AND categoria = 'Empréstimo' AND observacoes LIKE ?`
-  ).bind(user.id, `%Empréstimo automático #${id} %`).run()
+    `DELETE FROM despesas WHERE user_id = ? AND categoria = 'Empréstimo' AND origem_tipo = 'emprestimo' AND origem_id = ?`
+  ).bind(user.id, Number(id)).run()
 
   // Remove o empréstimo
   await c.env.DB.prepare('DELETE FROM emprestimos WHERE id = ? AND user_id = ?').bind(id, user.id).run()
@@ -816,7 +816,7 @@ emprestimos.get('/:id/calendario', requireAuth, async (c) => {
   if (!emp) return c.json({ error: 'Empréstimo não encontrado' }, 404)
 
   const taxaM = emp.taxa_juros_mensal / 100
-  const hoje = new Date()
+  const hoje = agoraBR()
   const parcelas: any[] = []
 
   // Determinar data base para cálculo das parcelas
@@ -880,7 +880,7 @@ emprestimos.get('/:id/calendario', requireAuth, async (c) => {
 // POST /api/emprestimos/verificar-atrasos — marca empréstimos em atraso automaticamente
 emprestimos.post('/verificar-atrasos', requireAuth, transacional, async (c) => {
   const user = c.get('user')
-  const hoje = new Date()
+  const hoje = agoraBR()
 
   // Busca empréstimos ativos com dia_vencimento definido
   const ativos = await c.env.DB.prepare(
@@ -922,7 +922,7 @@ emprestimos.post('/:id/lembrete', requireAuth, async (c) => {
   if (!emp) return c.json({ error: 'Empréstimo não encontrado' }, 404)
 
   // Calcular próxima data de vencimento
-  const hoje = new Date()
+  const hoje = agoraBR()
   const diaVenc = emp.dia_vencimento || 1
   let proxVenc = new Date(hoje.getFullYear(), hoje.getMonth(), diaVenc)
   if (proxVenc <= hoje) proxVenc.setMonth(proxVenc.getMonth() + 1)

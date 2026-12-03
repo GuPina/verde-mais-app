@@ -1,3 +1,4 @@
+import { agoraBR, anoBR, hojeBR, mesNumBR } from '../lib/hoje'
 import { transacional } from '../lib/transacional'
 import { Hono } from 'hono'
 import { requireAuth } from './auth'
@@ -38,7 +39,7 @@ lembretes.get('/', requireAuth, async (c) => {
     'SELECT * FROM lembretes WHERE user_id = ? ORDER BY dia_vencimento ASC'
   ).bind(user.id).all()
 
-  const hoje = new Date()
+  const hoje = agoraBR()
   const lembretesComStatus = (result.results as any[]).map(l => {
     let urgente = false
     let diasParaVencer = null
@@ -113,7 +114,7 @@ lembretes.get('/resumo', requireAuth, async (c) => {
     'SELECT dia_vencimento, alertar_dias_antes, status_mes FROM lembretes WHERE user_id = ? AND ativo = 1'
   ).bind(user.id).all()
 
-  const hoje = new Date()
+  const hoje = agoraBR()
   let urgentesCount = 0
   for (const l of (all.results as any[])) {
     if (l.dia_vencimento && l.status_mes === 'aguardando') {
@@ -347,7 +348,7 @@ lembretes.patch('/:id/registrar', requireAuth, async (c) => {
     ? Number(lembrete.valor_estimado) : parseValorNaoNeg(valor_real)
   if (valorReal === null) return c.json({ error: 'valor_real deve ser um número maior ou igual a zero.' }, 400)
 
-  const hoje = new Date().toISOString().split('T')[0]
+  const hoje = hojeBR()
 
   // LB20: dedupe — 3 cliques no mesmo dia geravam 3 linhas de histórico.
   const jaRegistrado = await c.env.DB.prepare(
@@ -410,7 +411,7 @@ lembretes.post('/:id/converter-despesa', requireAuth, async (c) => {
     return c.json({ error: 'Este lembrete já foi convertido/quitado neste ciclo.' }, 409)
 
   const body = await c.req.json().catch(() => ({})) as any
-  const hoje = new Date().toISOString().split('T')[0]
+  const hoje = hojeBR()
   const {
     descricao = lembrete.titulo,
     valor = lembrete.valor_estimado,
@@ -465,7 +466,7 @@ lembretes.get('/urgentes', requireAuth, async (c) => {
     'SELECT * FROM lembretes WHERE user_id = ? AND ativo = 1 AND status_mes = ? ORDER BY dia_vencimento ASC'
   ).bind(user.id, 'aguardando').all()
 
-  const hoje = new Date()
+  const hoje = agoraBR()
   const urgentes = (result.results as any[]).map(l => {
     let diasParaVencer = null
     let atrasado = false
@@ -534,14 +535,14 @@ lembretes.patch('/:id/snooze', requireAuth, async (c) => {
 // ─────────────────────────────────────────────────────────────────────────────
 lembretes.get('/calendario', requireAuth, async (c) => {
   const user = c.get('user')
-  const mes  = parseInt(c.req.query('mes')  || String(new Date().getMonth() + 1))
-  const ano  = parseInt(c.req.query('ano')  || String(new Date().getFullYear()))
+  const mes  = parseInt(c.req.query('mes')  || String(mesNumBR()))
+  const ano  = parseInt(c.req.query('ano')  || String(anoBR()))
 
   const todos = await c.env.DB.prepare(
     'SELECT * FROM lembretes WHERE user_id = ? AND ativo = 1 ORDER BY dia_vencimento ASC'
   ).bind(user.id).all()
 
-  const hoje = new Date()
+  const hoje = agoraBR()
   const eventos = (todos.results as any[]).flatMap(l => {
     if (!l.dia_vencimento) return []
     const lastDay = new Date(ano, mes, 0).getDate()
@@ -574,7 +575,7 @@ lembretes.get('/calendario', requireAuth, async (c) => {
 // ─────────────────────────────────────────────────────────────────────────────
 lembretes.post('/reset-status', requireAuth, transacional, async (c) => {
   const user = c.get('user')
-  const hoje = new Date().toISOString().split('T')[0]
+  const hoje = hojeBR()
 
   // Buscar lembretes com status pago/ignorado e proximo_vencimento <= hoje
   const vencidos = await c.env.DB.prepare(

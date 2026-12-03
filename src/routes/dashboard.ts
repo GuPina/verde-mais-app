@@ -1,3 +1,4 @@
+import { agoraBR, anoBR, hojeBR, mesNumBR } from '../lib/hoje'
 import { Hono } from 'hono'
 import {
   janelaHistorica, renda as calcRenda, dividas as calcDividas,
@@ -272,7 +273,7 @@ dashboard.get('/', requireAuth, async (c) => {
   const diasAtual = porDia(diasAtualR.results as any[], diasNoMes)
   const diasAnterior = porDia(diasAntR.results as any[], new Date(parseInt(anoAnt), parseInt(mesAnt), 0).getDate())
 
-  const hoje = new Date()
+  const hoje = agoraBR()
   const ehMesCorrente = hoje.getFullYear() === parseInt(ano) && (hoje.getMonth() + 1) === parseInt(mes)
   const diaCorte = ehMesCorrente ? hoje.getDate() : diasNoMes
   const acumAte = (v: number[], d: number) => v.slice(0, d).reduce((a, b) => a + b, 0)
@@ -562,8 +563,8 @@ dashboard.get('/', requireAuth, async (c) => {
   }
 
   // Risco: orçamentos > 80% consumidos com > 30% do mês restante
-  const diaAtual  = new Date().getDate()
-  const diasMes   = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0).getDate()
+  const diaAtual  = Number(hojeBR().slice(8, 10))
+  const diasMes   = new Date(anoBR(), mesNumBR(), 0).getDate()
   const pctMesRestante = ((diasMes - diaAtual) / diasMes) * 100
   if (pctMesRestante > 30) {
     const orcamentosRisco = await c.env.DB.prepare(`
@@ -816,7 +817,7 @@ dashboard.get('/', requireAuth, async (c) => {
 // GET /api/dashboard/relatorio
 dashboard.get('/relatorio', requireAuth, async (c) => {
   const user = c.get('user')
-  const { ano = String(new Date().getFullYear()) } = c.req.query()
+  const { ano = String(anoBR()) } = c.req.query()
 
   if (!/^\d{4}$/.test(ano) || Number(ano) < 2020 || Number(ano) > 2100) {
     return c.json({ error: 'Ano inválido. Informe um ano entre 2020 e 2100.' }, 400)
@@ -890,7 +891,7 @@ dashboard.get('/relatorio', requireAuth, async (c) => {
                AND strftime('%m', COALESCE(d2.vencimento, d2.data)) = strftime('%m', a.data_vencimento_original)
                AND strftime('%Y', COALESCE(d2.vencimento, d2.data)) = strftime('%Y', a.data_vencimento_original)
                AND ABS(d2.valor - a.valor_total) < 0.02
-               AND (d2.observacoes LIKE '%Empréstimo automático%' OR d2.observacoes LIKE '%Financiamento automático%')
+               AND d2.origem_tipo IN ('emprestimo', 'financiamento')
              WHERE d2.user_id = ? AND d2.status = 'pendente'
            )`
       ).bind(user.id, m, ano, user.id),
@@ -939,7 +940,7 @@ dashboard.get('/relatorio', requireAuth, async (c) => {
 // Garante que o seletor de ano sempre exibe todos os anos relevantes, inclusive futuros
 dashboard.get('/anos', requireAuth, async (c) => {
   const user = c.get('user')
-  const anoAtual = new Date().getFullYear()
+  const anoAtual = anoBR()
 
   const [despAnos, recAnos] = await Promise.all([
     c.env.DB.prepare(`

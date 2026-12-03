@@ -1,3 +1,4 @@
+import { anoBR } from '../lib/hoje'
 import { Hono } from 'hono'
 import { requireAuth } from './auth'
 
@@ -44,9 +45,9 @@ function targetForWeek(w: number, cfg: Cfg): number {
 // ── GET /api/desafio-52?ano=A ──────────────────────────────────────────────
 desafio52.get('/', requireAuth, async (c) => {
   const user = c.get('user')
-  const ano = parseAno(c.req.query('ano') ?? String(new Date().getFullYear()))   // D52-11
+  const ano = parseAno(c.req.query('ano') ?? String(anoBR()))   // D52-11
   if (ano === null) return c.json({ error: 'ano inválido (2020–2100).' }, 400)
-  const anoAtual = new Date().getFullYear()
+  const anoAtual = anoBR()
 
   const cfg = await getConfig(c.env.DB, user.id)
 
@@ -119,7 +120,7 @@ desafio52.patch('/:semana', requireAuth, async (c) => {
   const user = c.get('user')
   const weekNum = parseSemana(c.req.param('semana'))   // D52-10: 'abc'/0/99 → 400 (era 500)
   if (weekNum === null) return c.json({ error: 'Semana inválida (1–52).' }, 400)
-  const ano = parseAno(c.req.query('ano') ?? String(new Date().getFullYear()))   // D52-11
+  const ano = parseAno(c.req.query('ano') ?? String(anoBR()))   // D52-11
   if (ano === null) return c.json({ error: 'ano inválido (2020–2100).' }, 400)
   const body = await c.req.json()
   // Aceitar status em pt-BR e en (retrocompatível)
@@ -213,7 +214,7 @@ desafio52.patch('/:semana', requireAuth, async (c) => {
 // ── POST /api/desafio-52/reset ────────────────────────────────────────────
 desafio52.post('/reset', requireAuth, async (c) => {
   const user = c.get('user')
-  const ano = parseAno(c.req.query('ano') ?? String(new Date().getFullYear()))
+  const ano = parseAno(c.req.query('ano') ?? String(anoBR()))
   if (ano === null) return c.json({ error: 'ano inválido (2020–2100).' }, 400)
 
   // D52-3: o reset ESTORNA o que já foi creditado na meta/investimento vinculado,
@@ -306,7 +307,7 @@ desafio52.post('/config', requireAuth, async (c) => {
 
   // D52-1: aplicar o novo alvo às semanas AINDA pendentes do ano corrente — sem a
   // recomputação, mudar a config não mexia em nenhuma semana.
-  const anoAtual = new Date().getFullYear()
+  const anoAtual = anoBR()
   const cfgNova: Cfg = { valor_base: vBase, multiplicador: mult, modo_invertido: invertido, meta_vinculada: metaId, investimento_vinculado: investId }
   const pend = await c.env.DB.prepare(
     `SELECT week_number FROM weekly_challenges WHERE user_id = ? AND year = ? AND status = 'pending'`

@@ -1,3 +1,4 @@
+import { anoBR, mesNumBR } from '../lib/hoje'
 import { transacional } from '../lib/transacional'
 import { Hono } from 'hono'
 import { filtroDespesaDoMes } from '../lib/competencia'
@@ -163,8 +164,8 @@ async function dispararAlertasProgressivos(db: D1Database, orc: any, percentual:
 orcamentos.get('/', requireAuth, async (c) => {
   const user = c.get('user')
   const mesQ = c.req.query('mes'); const anoQ = c.req.query('ano')
-  const mes  = mesQ === undefined ? new Date().getMonth() + 1 : parseMes(mesQ)
-  const ano  = anoQ === undefined ? new Date().getFullYear() : parseAno(anoQ)
+  const mes  = mesQ === undefined ? mesNumBR() : parseMes(mesQ)
+  const ano  = anoQ === undefined ? anoBR() : parseAno(anoQ)
   if (mes === null || ano === null) return c.json({ error: ERRO_PERIODO }, 400)
 
   const orcs = await c.env.DB.prepare(
@@ -268,8 +269,8 @@ orcamentos.get('/', requireAuth, async (c) => {
 orcamentos.get('/resumo', requireAuth, async (c) => {
   const user = c.get('user')
   const mesQ = c.req.query('mes'); const anoQ = c.req.query('ano')
-  const mes  = mesQ === undefined ? new Date().getMonth() + 1 : parseMes(mesQ)
-  const ano  = anoQ === undefined ? new Date().getFullYear() : parseAno(anoQ)
+  const mes  = mesQ === undefined ? mesNumBR() : parseMes(mesQ)
+  const ano  = anoQ === undefined ? anoBR() : parseAno(anoQ)
   if (mes === null || ano === null) return c.json({ error: ERRO_PERIODO }, 400)
 
   const total = await c.env.DB.prepare(
@@ -307,8 +308,8 @@ orcamentos.get('/verificar-despesa', requireAuth, async (c) => {
   const catRaw   = c.req.query('categoria') || ''
   const valor    = parseFloat(c.req.query('valor') || '0')
   const mesQ = c.req.query('mes'); const anoQ = c.req.query('ano')
-  const mes  = mesQ === undefined ? new Date().getMonth() + 1 : parseMes(mesQ)
-  const ano  = anoQ === undefined ? new Date().getFullYear() : parseAno(anoQ)
+  const mes  = mesQ === undefined ? mesNumBR() : parseMes(mesQ)
+  const ano  = anoQ === undefined ? anoBR() : parseAno(anoQ)
   if (mes === null || ano === null) return c.json({ error: ERRO_PERIODO }, 400)
 
   if (!catRaw) {
@@ -410,8 +411,8 @@ orcamentos.get('/verificar-despesa', requireAuth, async (c) => {
 // ─────────────────────────────────────────────────────────────────────────────
 orcamentos.get('/sugestoes', requireAuth, async (c) => {
   const user = c.get('user')
-  const mes  = parseInt(c.req.query('mes')  || String(new Date().getMonth() + 1))
-  const ano  = parseInt(c.req.query('ano')  || String(new Date().getFullYear()))
+  const mes  = parseInt(c.req.query('mes')  || String(mesNumBR()))
+  const ano  = parseInt(c.req.query('ano')  || String(anoBR()))
 
   const sugestoes: Record<string, any> = {}
   for (const cat of CATEGORIAS) {
@@ -520,8 +521,8 @@ orcamentos.delete('/global', requireAuth, async (c) => {
   const user = c.get('user')
   if (user.plano === 'free') return c.json(MSG_FREE_ORC, 403)   // O14: free não apaga o global
   const mesQ = c.req.query('mes'); const anoQ = c.req.query('ano')
-  const mes  = mesQ === undefined ? new Date().getMonth() + 1 : parseMes(mesQ)
-  const ano  = anoQ === undefined ? new Date().getFullYear() : parseAno(anoQ)
+  const mes  = mesQ === undefined ? mesNumBR() : parseMes(mesQ)
+  const ano  = anoQ === undefined ? anoBR() : parseAno(anoQ)
   if (mes === null || ano === null) return c.json({ error: ERRO_PERIODO }, 400)
 
   // O16: informa se realmente havia algo para remover, em vez de mentir "removido".

@@ -1,3 +1,4 @@
+import { agoraBR } from './lib/hoje'
 /**
  * VerdeMais — tarefas agendadas (Render Cron Job)
  * ============================================================================
@@ -52,7 +53,7 @@ async function comoUsuario(userId: number, caminho: string, corpo?: unknown) {
   }
 }
 
-const agora = new Date()
+const agora = agoraBR()
 const mes = agora.getMonth() + 1
 const ano = agora.getFullYear()
 

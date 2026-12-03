@@ -28,9 +28,9 @@ export async function carregarPagos(db: DB, userId: number, finId: number): Prom
   ).bind(finId, userId).all()
   const auto = await db.prepare(
     `SELECT id, descricao, valor, COALESCE(data, vencimento) AS data, status, parcela_atual, numero_parcelas FROM despesas
-      WHERE user_id = ? AND observacoes LIKE ? AND COALESCE(status, '') <> 'cancelado'
+      WHERE user_id = ? AND origem_tipo = 'financiamento' AND origem_id = ? AND COALESCE(status, '') <> 'cancelado'
         AND id NOT IN (SELECT despesa_id FROM financiamento_vinculos WHERE user_id = ?)`
-  ).bind(userId, `%Financiamento automático #${finId} %`, userId).all()
+  ).bind(userId, Number(finId), userId).all()
   const norm = (r: any, papel: Papel, automatica = false): Pago => ({
     id: Number(r.id), descricao: String(r.descricao || ''), valor: Number(r.valor) || 0,
     data: String(r.data || '').slice(0, 10), status: r.status ?? null, papel, automatica,

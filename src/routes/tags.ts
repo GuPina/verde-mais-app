@@ -1,3 +1,4 @@
+import { anoBR } from '../lib/hoje'
 import { baseIA, modeloIA, fetchIA } from '../lib/ia'
 import { Hono } from 'hono'
 import { competenciaData, competenciaMes, filtroDespesaDoMes, filtroNaoCancelada, filtroSemAporte } from '../lib/competencia'
@@ -610,7 +611,7 @@ tags.get('/analise', requireAuth, async (c) => {
 tags.get('/analise-anual', requireAuth, async (c) => {
   const user = c.get('user')
   const { ano } = c.req.query()
-  const anoStr = ano || String(new Date().getFullYear())
+  const anoStr = ano || String(anoBR())
 
   const rows = await c.env.DB.prepare(`
     SELECT t.id, t.nome, t.cor,

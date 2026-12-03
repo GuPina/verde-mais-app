@@ -1,3 +1,4 @@
+import { agoraBR } from '../lib/hoje'
 import { baseIA, modeloIA, fetchIA } from '../lib/ia'
 import { Hono } from 'hono'
 import { requireAuth } from './auth'
@@ -506,7 +507,7 @@ assinaturas.get('/precos-reduzidos', requireAuth, async (c) => {
     ORDER BY reduced_at DESC, updated_at DESC
   `).bind(user.id).all()
 
-  const hoje = new Date()
+  const hoje = agoraBR()
   let totalEconomiaMensal = 0
   let totalEconomiaAcumulada = 0
 
@@ -702,7 +703,7 @@ assinaturas.post('/:id/reduzir-preco', requireAuth, async (c) => {
         .catch(() => {})
 
       // Atualizar despesas futuras geradas por essa recorrência que ainda estão pendentes
-      const hoje = new Date().toISOString().split('T')[0]
+      const hoje = hojeBR()
       const updateFut = await c.env.DB.prepare(`
         UPDATE despesas
         SET valor = ?
@@ -811,7 +812,7 @@ assinaturas.get('/canceladas', requireAuth, async (c) => {
   const canceladas = hist.results as any[]
 
   // Calcular economia atualizada para cada registro
-  const hoje = new Date()
+  const hoje = agoraBR()
   let totalEconomiaAcumulada = 0
   let totalEconomiaAnualProjetada = 0
 

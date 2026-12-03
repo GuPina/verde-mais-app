@@ -1,3 +1,4 @@
+import { agoraBR, anoBR, mesNumBR } from '../lib/hoje'
 import { transacional } from '../lib/transacional'
 import { Hono } from 'hono'
 import { competenciaAno, competenciaData, competenciaMes, filtroDespesaDoMes, filtroNaoCancelada, filtroSemAporte } from '../lib/competencia'
@@ -125,8 +126,8 @@ regra503020.post('/config', requireAuth, exigeFeature('regra_personalizada'), as
 // ── GET /api/regra-503020?mes=M&ano=A ──────────────────────────────────────
 regra503020.get('/', requireAuth, async (c) => {
   const user = c.get('user')
-  const mes = parseInt(c.req.query('mes') || String(new Date().getMonth() + 1))
-  const ano = parseInt(c.req.query('ano') || String(new Date().getFullYear()))
+  const mes = parseInt(c.req.query('mes') || String(mesNumBR()))
+  const ano = parseInt(c.req.query('ano') || String(anoBR()))
   if (!Number.isInteger(mes) || mes < 1 || mes > 12)
     return c.json({ error: 'Mês inválido (use 1 a 12).' }, 400)
   if (!Number.isInteger(ano) || ano < 2000 || ano > 2100)
@@ -173,7 +174,7 @@ regra503020.get('/', requireAuth, async (c) => {
 
   const receitaLancada = parseFloat(recRow?.total || 0)
 
-  const agora = new Date()
+  const agora = agoraBR()
   const mesEmCurso = Number(mes) === agora.getMonth() + 1 && Number(ano) === agora.getFullYear()
 
   const janela = await janelaHistorica(c.env.DB, user.id, 12)
@@ -401,7 +402,7 @@ regra503020.get('/', requireAuth, async (c) => {
 // rodadas do endpoint principal — para a tela mostrar a linha do score.
 regra503020.get('/historico', requireAuth, async (c) => {
   const user = c.get('user')
-  const ano = parseInt(c.req.query('ano') || String(new Date().getFullYear()))
+  const ano = parseInt(c.req.query('ano') || String(anoBR()))
   if (!Number.isInteger(ano) || ano < 2000 || ano > 2100)
     return c.json({ error: 'Ano inválido.' }, 400)
 
@@ -529,7 +530,7 @@ regra503020.get('/historico', requireAuth, async (c) => {
 // Aplica os orçamentos sugeridos pela Regra 50/30/20 diretamente nos orçamentos
 regra503020.post('/aplicar-orcamentos', requireAuth, transacional, async (c) => {
   const user = c.get('user')
-  const hoje = new Date()
+  const hoje = agoraBR()
   const mes = String(hoje.getMonth() + 1).padStart(2, '0')
   const ano = String(hoje.getFullYear())
 

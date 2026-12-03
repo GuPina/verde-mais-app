@@ -28,7 +28,9 @@ pg.types.setTypeParser(20, (v: string | null) => (v === null ? null : parseInt(v
 pg.types.setTypeParser(1700, (v: string | null) => (v === null ? null : parseFloat(v)))     // numeric
 
 const NOW_TS = `to_char((now() AT TIME ZONE 'UTC'),'YYYY-MM-DD HH24:MI:SS')`
-const NOW_D = `to_char((now() AT TIME ZONE 'UTC'),'YYYY-MM-DD')`
+/** Fuso do calendário do usuário (o app é brasileiro). */
+export const FUSO_BR = 'America/Sao_Paulo'
+const NOW_D = `to_char((now() AT TIME ZONE '${FUSO_BR}'),'YYYY-MM-DD')`
 
 /** Tabelas sem coluna `id` — nelas o RETURNING id não pode ser aplicado. */
 const TABELAS_SEM_ID = new Set([
@@ -134,6 +136,9 @@ function reescreverChamadas(sql: string, nome: string, fn: (args: string[]) => s
 function modificadorParaIntervalo(mod: string): string {
   const bruto = mod.trim()
   const lit = bruto.replace(/^'|'$/g, '').trim()
+  // 'localtime'/'utc' no SQLite trocam o fuso; aqui o fuso já é decidido por
+  // quem chama (data do calendário → Brasília). Ignorar é o certo.
+  if (/^(localtime|utc)$/i.test(lit)) return ''
   const m = lit.match(/^([+-])\s*(\d+)\s+(\w+)$/)
   if (m) return ` ${m[1] === '-' ? '-' : '+'} interval '${m[2]} ${m[3]}'`
   if (!bruto) return ''
@@ -178,7 +183,12 @@ export function traduzir(sqlOriginal: string): string {
     // data corrente, não uma coluna — recortar a string 'now' daria lixo.
     if (/^'now'$/i.test(alvo.trim())) {
       const iv = args.slice(2).map(modificadorParaIntervalo).join('')
-      return `to_char((now() AT TIME ZONE 'UTC')${iv},'${pgFmtDe(fmt)}')`
+      // Mês/ano/dia "de hoje" é o do calendário do usuário, não o do servidor:
+      // entre 21h e meia-noite de Brasília o UTC já está no dia seguinte (e no
+      // último dia do mês, no mês seguinte). Hora continua em UTC, que é como
+      // os carimbos de data/hora são gravados.
+      const fuso = /%[HMS]/.test(fmt) ? 'UTC' : FUSO_BR
+      return `to_char((now() AT TIME ZONE '${fuso}')${iv},'${pgFmtDe(fmt)}')`
     }
     if (fmt === '%Y') return `substr(${alvo},1,4)`
     if (fmt === '%m') return `substr(${alvo},6,2)`
@@ -201,7 +211,7 @@ export function traduzir(sqlOriginal: string): string {
     if (!args.length) return null
     if (/^'now'$/i.test(args[0].trim())) {
       const iv = args.slice(1).map(modificadorParaIntervalo).join('')
-      return `to_char((now() AT TIME ZONE 'UTC')${iv},'YYYY-MM-DD')`
+      return `to_char((now() AT TIME ZONE '${FUSO_BR}')${iv},'YYYY-MM-DD')`
     }
     // date(coluna) sobre texto: o PG devolveria tipo `date`, que não compara
     // com os literais de texto usados no resto da query. Recorta em vez de

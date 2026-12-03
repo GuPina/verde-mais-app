@@ -1,3 +1,4 @@
+import { agoraBR, anoBR } from '../lib/hoje'
 import { Hono } from 'hono'
 import { sqlLimiteDisponivel, sqlLimiteUtilizado } from '../lib/limite-cartao'
 import { requireAuth } from './auth'
@@ -44,13 +45,13 @@ async function conquistasPatrimonio(
   }
 
   try {
-    const ano = new Date().getFullYear()
+    const ano = anoBR()
     const w = await db.prepare(
       `SELECT week_number, status FROM weekly_challenges WHERE user_id = ? AND year = ?`
     ).bind(userId, ano).all()
     const semanas = (w.results as any[]) || []
     // A semana ISO corrente, do mesmo jeito que a tela calcula.
-    const agora = new Date()
+    const agora = agoraBR()
     const ini = new Date(agora.getFullYear(), 0, 1)
     const semanaAtual = Math.ceil((((agora.getTime() - ini.getTime()) / 86400000) + ini.getDay() + 1) / 7)
     const vencidas = semanas.filter(x => x.week_number <= semanaAtual)
@@ -739,7 +740,7 @@ conquistas.post('/verificar', requireAuth, async (c) => {
     if ((tiposInv?.cnt || 0) >= 3) await ganhar('carteira_diversa')
 
     // Crescimento anual — aporte este ano maior que no ano anterior
-    const anoAtual = new Date().getFullYear()
+    const anoAtual = anoBR()
     const aporteAnoAtual = await c.env.DB.prepare(
       `SELECT COALESCE(SUM(valor_investido),0) as total FROM investimentos
        WHERE user_id=? AND strftime('%Y',data_inicio)=?`

@@ -1,3 +1,4 @@
+import { hojeBR } from '../lib/hoje'
 import { Hono } from 'hono'
 import { janelaHistorica, baseDeReserva } from '../lib/metricas'
 import { requireAuth } from './auth'
@@ -247,7 +248,7 @@ reserva.post('/', requireAuth, async (c) => {
     `INSERT INTO reserva_emergencia (user_id, nome, objetivo_meses, valor_atual, data_atualizacao, observacoes, banco)
      VALUES (?, ?, ?, ?, ?, ?, ?)`
   ).bind(user.id, nome, objMeses, valorInicial,
-    new Date().toISOString().split('T')[0], observacoes || null, banco || null).run()
+    hojeBR(), observacoes || null, banco || null).run()
 
   // Registrar no histórico se valor_atual > 0
   if (valorInicial > 0) {
@@ -295,7 +296,7 @@ reserva.put('/:id', requireAuth, async (c) => {
   await c.env.DB.prepare(
     `UPDATE reserva_emergencia SET nome=?, objetivo_meses=?, valor_atual=?, data_atualizacao=?, observacoes=?, banco=?
      WHERE id=? AND user_id=?`
-  ).bind(nome, objetivo_meses, valor_atual, new Date().toISOString().split('T')[0], observacoes, banco, id, user.id).run()
+  ).bind(nome, objetivo_meses, valor_atual, hojeBR(), observacoes, banco, id, user.id).run()
 
   // Verificar conquistas
   const mediaGastos = await getMediaGastos(c.env.DB, user.id)
@@ -328,7 +329,7 @@ reserva.patch('/:id/meta-meses', requireAuth, async (c) => {
 
   await c.env.DB.prepare(
     `UPDATE reserva_emergencia SET objetivo_meses=?, data_atualizacao=? WHERE id=? AND user_id=?`
-  ).bind(meses, new Date().toISOString().split('T')[0], id, user.id).run()
+  ).bind(meses, hojeBR(), id, user.id).run()
 
   const mediaGastos = await getMediaGastos(c.env.DB, user.id)
   const met = calcMetricas(r.valor_atual, mediaGastos, meses)
@@ -363,7 +364,7 @@ reserva.patch('/:id/depositar', requireAuth, async (c) => {
 
   await c.env.DB.prepare(
     'UPDATE reserva_emergencia SET valor_atual=?, data_atualizacao=? WHERE id=? AND user_id=?'
-  ).bind(novoValor, new Date().toISOString().split('T')[0], id, user.id).run()
+  ).bind(novoValor, hojeBR(), id, user.id).run()
 
   // S-RE1: Registrar no histórico (inclui origem do dinheiro)
   const descComOrigem = origem ? `${descricao} — Origem: ${origem}` : descricao
@@ -419,7 +420,7 @@ reserva.patch('/:id/sacar', requireAuth, async (c) => {
 
   await c.env.DB.prepare(
     'UPDATE reserva_emergencia SET valor_atual=?, data_atualizacao=? WHERE id=? AND user_id=?'
-  ).bind(novoValor, new Date().toISOString().split('T')[0], id, user.id).run()
+  ).bind(novoValor, hojeBR(), id, user.id).run()
 
   const descComMotivo = motivo ? `${descricao} — Motivo: ${motivo}` : descricao
   await c.env.DB.prepare(

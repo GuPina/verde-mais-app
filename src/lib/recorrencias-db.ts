@@ -1,3 +1,4 @@
+import { hojeBR as hojeCalendario } from './hoje'
 /**
  * VerdeMais — recorrências, a parte que conversa com o banco
  * ============================================================================
@@ -28,7 +29,7 @@ type DB = D1Database
 
 /** Hoje no Brasil (UTC−3). O servidor roda em UTC: às 22h já seria amanhã. */
 export function hojeBR(): string {
-  return new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10)
+  return hojeCalendario()
 }
 
 export function somarMesesISO(iso: string, n: number): string {

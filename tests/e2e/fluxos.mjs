@@ -722,3 +722,18 @@ test('recebimento parcial: o restante vira parcela; e a parcela antiga recebida 
   const f = (await api('GET', 'recorrencias')).body.recebimentos.find(x => x.id === id)
   assert.equal(f.total_parcelas, 10)
 })
+
+test('vínculo em coluna: editar a observação da parcela não solta ela do financiamento', async () => {
+  const fin = await api('POST', 'financiamentos', { descricao: 'Moto Vinculo', tipo_bem: 'veiculo', valor_imovel: 20000, valor_financiado: 15000,
+    taxa_juros_anual: 20, numero_parcelas: 3, valor_parcela: 5500, sistema_amortizacao: 'price', data_inicio: '2026-03-10' })
+  assert.equal(fin.status, 201, JSON.stringify(fin.body))
+  const mar = lista((await api('GET', 'despesas?mes=03&ano=2026&limit=200')).body).find(d => /Moto Vinculo/.test(d.descricao))
+  assert.ok(mar, 'parcela de março não foi gerada')
+  const ed = await api('PATCH', `despesas/${mar.id}`, { observacoes: 'paguei no app do banco' })
+  assert.ok(ed.status < 300, JSON.stringify(ed.body))
+  await api('DELETE', `financiamentos/${fin.body.id}`)
+  for (const m of ['03', '04', '05']) {
+    const sobra = lista((await api('GET', `despesas?mes=${m}&ano=2026&limit=200`)).body).filter(d => /Moto Vinculo/.test(d.descricao))
+    assert.equal(sobra.length, 0, `parcela de ${m} ficou órfã depois de excluir o financiamento`)
+  }
+})

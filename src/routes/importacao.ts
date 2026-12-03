@@ -1,3 +1,4 @@
+import { hojeBR } from '../lib/hoje'
 import { baseIA, modeloIA, fetchIA } from '../lib/ia'
 // src/routes/importacao.ts — v5.0
 // Melhorias v5: detecção de investimentos, recorrências, OCR via OpenAI Vision
@@ -140,7 +141,7 @@ function statusPorMeio(meio: string, dataISO: string): string {
 // - data >= hoje → 'pendente' (ainda vai cobrar / cair na fatura)
 // Isso garante que parcelas passadas não consumam limite do cartão e apareçam como pagas.
 function statusParcela(dataParcela: string, _meio: string): string {
-  const hoje = new Date().toISOString().slice(0, 10)
+  const hoje = hojeBR()
   return dataParcela < hoje ? 'pago' : 'pendente'
 }
 
@@ -462,7 +463,7 @@ importacao.post('/preview', requireAuth, async (c) => {
       const valorRaw = idxValor >= 0 ? cols[idxValor] : ''
       const valor    = parseValor(valorRaw)
       const dataRaw  = idxData  >= 0 ? cols[idxData]  : ''
-      const data     = parseData(dataRaw) || new Date().toISOString().slice(0, 10)
+      const data     = parseData(dataRaw) || hojeBR()
       const desc     = (idxDesc >= 0 ? cols[idxDesc]?.trim() : '') || `Importado linha ${i}`
       const catBruta = idxCat  >= 0 ? cols[idxCat]?.trim()  : ''
       const meioRaw  = idxMeio >= 0 ? cols[idxMeio]?.trim() : ''
@@ -735,7 +736,7 @@ importacao.post('/executar', requireAuth, async (c) => {
       if (cfg.importar === false) { ignorados++; continue }
 
       const valor = idxValor !== undefined ? parseValor(cols[idxValor]) : null
-      const data  = idxData  !== undefined ? parseData(cols[idxData])   : new Date().toISOString().slice(0, 10)
+      const data  = idxData  !== undefined ? parseData(cols[idxData])   : hojeBR()
       const desc  = idxDesc  !== undefined ? (cols[idxDesc]?.trim().slice(0, 200) || `Importado ${i}`) : `Importado linha ${i}`
       const catBruta = idxCat !== undefined ? cols[idxCat]?.trim() : ''
       // categoria_override: sugestão da IA aceita pelo usuário no preview
@@ -765,7 +766,7 @@ importacao.post('/executar', requireAuth, async (c) => {
       // Status: override do usuário (cfg.status) ou regra automática.
       // Para importação de CSV (dados históricos), se a data já passou → 'pago',
       // independente do meio. Isso evita que compras retroativas consumam limite do cartão.
-      const hoje0 = new Date().toISOString().slice(0, 10)
+      const hoje0 = hojeBR()
       const statusBase = data < hoje0
         ? 'pago'
         : (cfg.status || statusPorMeio(meio, data))
@@ -880,7 +881,7 @@ importacao.post('/executar', requireAuth, async (c) => {
 
             // Atualizar limite do cartão pelas parcelas pendentes
             if (cartaoFinal) {
-              const hoje = new Date().toISOString().slice(0, 10)
+              const hoje = hojeBR()
               let pendentesCount = 0
               for (let p = 1; p <= total; p++) {
                 const { bm: bm_p, by: by_p } = addBillingMonths(bMesAtual, bAnoAtual, p - atual)
@@ -1304,7 +1305,7 @@ importacao.post('/criar-recorrencia', requireAuth, async (c) => {
       return c.json({ error: 'Já existe uma recorrência ativa com esse nome.', id_existente: existente.id }, 409)
     }
 
-    const dia = dia_vencimento || new Date().getDate()
+    const dia = dia_vencimento || Number(hojeBR().slice(8, 10))
     const result = await c.env.DB.prepare(`
       INSERT INTO recorrencias (user_id, tipo, descricao, valor, categoria, dia_vencimento, meio_pagamento, ativa, notas)
       VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)
@@ -1337,7 +1338,7 @@ importacao.post('/criar-investimento', requireAuth, async (c) => {
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).bind(
       user.id, nome, tipoFinal, valor_investido, valor_investido,
-      data_inicio || new Date().toISOString().slice(0, 10),
+      data_inicio || hojeBR(),
       instituicao || null, observacoes || null,
       ['acoes','fii','cripto'].includes(tipoFinal) ? 'alto' : tipoFinal === 'caixinha' ? 'baixo' : 'medio'
     ).run()

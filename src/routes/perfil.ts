@@ -1,3 +1,4 @@
+import { hojeBR } from '../lib/hoje'
 import { Hono } from 'hono'
 import { requireAuth } from './auth'
 
@@ -162,7 +163,7 @@ perfil.get('/exportar', requireAuth, async (c) => {
   const user = c.get('user')
   const { exportarConta } = await import('../lib/conta')
   const dados = await exportarConta(c.env.DB, user.id)
-  const nome = `verdemais-meus-dados-${new Date().toISOString().slice(0, 10)}.json`
+  const nome = `verdemais-meus-dados-${hojeBR()}.json`
   return c.body(JSON.stringify(dados, null, 2), 200, {
     'Content-Type': 'application/json; charset=utf-8',
     'Content-Disposition': `attachment; filename="${nome}"`,

@@ -1,3 +1,4 @@
+import { agoraBR, hojeBR } from '../lib/hoje'
 import { Hono } from 'hono'
 import { requireAuth } from './auth'
 
@@ -52,7 +53,7 @@ cdi.get('/atual', async (c) => {
 
   // 2. Buscar na API do BCB (apenas se cache expirado)
   try {
-    const hoje = new Date()
+    const hoje = agoraBR()
     const dataFim = formatDateBCB(hoje)
     const dataIni = formatDateBCB(new Date(hoje.getTime() - 7 * 24 * 60 * 60 * 1000))
     const url = `https://api.bcb.gov.br/dados/serie/bcdata.sgs.12/dados?formato=json&dataInicial=${dataIni}&dataFinal=${dataFim}`
@@ -88,7 +89,7 @@ cdi.get('/atual', async (c) => {
   // 3. Fallback fixo
   const anualFallback = CDI_FALLBACK
   const taxaFallback  = CDI_FALLBACK / 252
-  const dataFallback  = new Date().toISOString().split('T')[0]
+  const dataFallback  = hojeBR()
   _memCache = { taxa: taxaFallback, anual: anualFallback, data: dataFallback, ts: now - 5 * 60 * 60 * 1000 }
   return c.json({
     taxa_diaria: taxaFallback,

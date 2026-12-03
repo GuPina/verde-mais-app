@@ -1,3 +1,4 @@
+import { agoraBR } from '../lib/hoje'
 /**
  * VerdeMais — Aportes patrimoniais
  * ============================================================================
@@ -25,7 +26,7 @@ const aportes = new Hono<{ Bindings: Bindings; Variables: Variables }>()
 // ─── GET /api/aportes?mes=8&ano=2026 ────────────────────────────────────────
 aportes.get('/', requireAuth, async (c) => {
   const user = c.get('user')
-  const hoje = new Date()
+  const hoje = agoraBR()
   // AP6: antes `?mes=abc` respondia 200 com periodo.mes:"abc". Agora valida.
   const mesRaw = c.req.query('mes')
   const anoRaw = c.req.query('ano')

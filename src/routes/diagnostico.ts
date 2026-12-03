@@ -1,3 +1,4 @@
+import { mesBR } from '../lib/hoje'
 /**
  * VerdeMais — Diagnóstico
  * ============================================================================
@@ -243,7 +244,7 @@ diagnostico.get('/', requireAuth, async (c) => {
   // Um score sem histórico é uma nota; um score com histórico é um retorno. É
   // o que transforma a tela em algo que se abre de novo no mês seguinte, em
   // vez de uma foto que já foi vista.
-  const mesAtual = new Date().toISOString().slice(0, 7)
+  const mesAtual = mesBR()
   let historico: Array<{ mes: string; score: number }> = []
   let variacao: { pontos: number; desde: string; pilar: string | null } | null = null
   try {

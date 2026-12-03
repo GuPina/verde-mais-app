@@ -1,3 +1,4 @@
+import { agoraBR, hojeBR } from '../lib/hoje'
 import { baseIA, modeloIA, fetchIA } from '../lib/ia'
 import { Hono } from 'hono'
 import { sqlLimiteDisponivel } from '../lib/limite-cartao'
@@ -673,7 +674,7 @@ ia.get('/insights', requireAuth, async (c) => {
   const economiaMensalCanc = subsCanceladas.reduce((s, d) => s + (d.amount || 0), 0)
   const economiaAnualCanc  = subsCanceladas.reduce((s, d) => s + (d.yearly_cost || 0), 0)
 
-  const hoje360 = new Date()
+  const hoje360 = agoraBR()
   const economiaAcumReduc = subsReduzidas.reduce((s, d) => {
     const dt = d.reduced_at ? new Date(d.reduced_at) : hoje360
     const meses = Math.max(0, Math.floor((hoje360.getTime() - dt.getTime()) / (1000 * 60 * 60 * 24 * 30)))
@@ -992,7 +993,7 @@ function sequenciaDeMeses(mesesComCheckIn: string[], mesAtual: string): number {
 }
 
 async function estadoCheckIn(db: D1Database, uid: number) {
-  const hoje = new Date().toISOString().split('T')[0]
+  const hoje = hojeBR()
   const mesAtual = hoje.slice(0, 7)
 
   const [doDia, meses, score] = await Promise.all([
@@ -1033,7 +1034,7 @@ ia.get('/check-in', requireAuth, async (c) => {
 // POST /api/ia/check-in — registra o check-in de hoje
 ia.post('/check-in', requireAuth, async (c) => {
   const user = c.get('user')
-  const hoje = new Date().toISOString().split('T')[0]
+  const hoje = hojeBR()
   const mes  = hoje.slice(0, 7)
 
   const scoreMes = await c.env.DB.prepare(

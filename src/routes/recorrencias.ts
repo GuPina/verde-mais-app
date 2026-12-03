@@ -1,3 +1,4 @@
+import { agoraBR } from '../lib/hoje'
 import { transacional } from '../lib/transacional'
 import { baseIA, modeloIA, fetchIA } from '../lib/ia'
 import { Hono } from 'hono'
@@ -52,7 +53,7 @@ recorrencias.get('/', requireAuth, async (c) => {
   const result = await c.env.DB.prepare(sql).bind(...params).all()
   const rows   = result.results as any[]
 
-  const hoje = new Date()
+  const hoje = agoraBR()
   const mes  = hoje.getMonth() + 1
   const ano  = hoje.getFullYear()
 
@@ -813,7 +814,7 @@ recorrencias.get('/:id/projecao', requireAuth, async (c) => {
   ).bind(id, user.id).first() as any
   if (!rec) return c.json({ error: 'Recorrência não encontrada' }, 404)
 
-  const hoje = new Date()
+  const hoje = agoraBR()
   const projecao = []
   let totalProjetado = 0
 
@@ -1041,7 +1042,7 @@ recorrencias.put('/:id', requireAuth, async (c) => {
   // Cobre lançamentos novos (recorrencia_id) E antigos (recorrencia_id NULL, por descrição+recorrente=1)
   const propagarPara = body.propagar_futuras ?? false
   if (propagarPara) {
-    const hoje      = new Date().toISOString().split('T')[0]
+    const hoje      = hojeBR()
     const descOrig  = recAtual.descricao.replace(/ \(Auto\)$/, '').trim()
     if (recAtual.tipo === 'receita') {
       await c.env.DB.prepare(
@@ -1104,7 +1105,7 @@ recorrencias.delete('/:id', requireAuth, async (c) => {
 
   const recTipo  = rec.tipo || 'despesa'
   const descLike  = (rec.descricao || '').replace(/ \(Auto\)$/, '').trim()
-  const hojeDel   = new Date().toISOString().split('T')[0]
+  const hojeDel   = hojeBR()
 
   // RC3: o modal promete remover só "lançamentos futuros pendentes". Antes a
   // exclusão de receita apagava receitas já recebidas do passado (jun/jul/dez).
@@ -1149,7 +1150,7 @@ recorrencias.post('/:id/lancar', requireAuth, async (c) => {
   if (!rec.ativa) return c.json({ error: 'Recorrência está pausada' }, 400)
 
   const body = await c.req.json()
-  const hoje = new Date()
+  const hoje = agoraBR()
   const mes  = body.mes ? parseInt(body.mes) : (hoje.getMonth() + 1)
   const ano  = body.ano ? parseInt(body.ano) : hoje.getFullYear()
   const observacao = body.observacao || null
@@ -1324,7 +1325,7 @@ recorrencias.post('/processar-mes', requireAuth, transacional, async (c) => {
        AND (data_inicio IS NULL OR date(data_inicio) <= ?)`
   ).bind(user.id, mesRef, mesRef).all()
 
-  const dataHojeMes = new Date().toISOString().split('T')[0]
+  const dataHojeMes = hojeBR()
   let geradas = 0
   for (const rec of (pendentes.results as any[])) {
     const lastDay  = new Date(anoInt, mesInt, 0).getDate()

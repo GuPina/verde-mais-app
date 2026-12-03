@@ -6,6 +6,9 @@
  * partir da DATABASE_URL do Neon, servimos os estáticos e repassamos tudo para
  * o mesmo app Hono de src/index.tsx — que não precisou ser alterado.
  */
+// O código de calendário (lib/hoje.ts) conta com o processo em UTC. É o padrão
+// do Render; aqui fica garantido também em outra máquina.
+process.env.TZ = 'UTC'
 import { serve } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { Hono } from 'hono'

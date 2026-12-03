@@ -1,3 +1,4 @@
+import { agoraBR, anoBR, hojeBR } from '../lib/hoje'
 import { transacional } from '../lib/transacional'
 import { Hono } from 'hono'
 import { limiteDoCartao, limitesDosCartoes } from '../lib/limite-cartao'
@@ -446,7 +447,7 @@ cartoes.get('/analise', requireAuth, async (c) => {
   if (cartaoFiltroRaw && !/^\d+$/.test(cartaoFiltroRaw)) return c.json({ error: 'cartao_id inválido.' }, 400)
   const cartaoFiltro: number | null = cartaoFiltroRaw ? parseInt(cartaoFiltroRaw, 10) : null
 
-  const hoje = new Date()
+  const hoje = agoraBR()
   const mesAtual = hoje.getMonth() + 1
   const anoAtual = hoje.getFullYear()
 
@@ -1652,7 +1653,7 @@ cartoes.post('/sincronizar-despesas', requireAuth, transacional, async (c) => {
 cartoes.get('/:id/info', requireAuth, async (c) => {
   const user = c.get('user')
   const cartaoId = c.req.param('id')
-  const dataCompra = c.req.query('data') || new Date().toISOString().split('T')[0]
+  const dataCompra = c.req.query('data') || hojeBR()
 
   const cartao = await c.env.DB.prepare(
     'SELECT * FROM cartoes WHERE id = ? AND user_id = ?'
@@ -2233,7 +2234,7 @@ cartoes.get('/parceladas', requireAuth, async (c) => {
   const statusFiltro = c.req.query('status') || '' // 'andamento' | 'quitada'
   const faltamRaw = (c.req.query('faltam') || '').trim() // '1'..'5' exato, '6+' = 6 ou mais
   const evoAnoRaw = c.req.query('evo_ano')
-  const evoAno = evoAnoRaw && /^\d{4}$/.test(evoAnoRaw) ? parseInt(evoAnoRaw, 10) : new Date().getFullYear()
+  const evoAno = evoAnoRaw && /^\d{4}$/.test(evoAnoRaw) ? parseInt(evoAnoRaw, 10) : anoBR()
 
   const filtroCartao = cartaoId ? ' AND cc.card_id = ?' : ''
   const binds: any[] = [user.id]
@@ -2899,7 +2900,7 @@ cartoes.get('/:id/fatura-pdf', requireAuth, async (c) => {
     <div><strong>Fatura de ${meses[mes-1]}/${ano}</strong></div>
     <div>Vencimento: ${fmtDate(dataVenc)}</div>
     <div>Fechamento: dia ${cartao.dia_fechamento}</div>
-    <div>Gerado em: ${fmtDate(new Date().toISOString().split('T')[0])}</div>
+    <div>Gerado em: ${fmtDate(hojeBR())}</div>
   </div>
 </div>
 <div class="totais">

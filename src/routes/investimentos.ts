@@ -1,3 +1,4 @@
+import { agoraBR, hojeBR } from '../lib/hoje'
 import { Hono } from 'hono'
 import { requireAuth } from './auth'
 import { getLimites, MSG_UPGRADE, exigeFeature } from './planos'
@@ -711,7 +712,7 @@ investimentos.post('/', requireAuth, async (c) => {
     dataVencISO, instituicao || null, observacoes || null,
     percentual_cdi ? parseFloat(percentual_cdi) : null,
     tipoFinal === 'caixinha' ? cdiEfetivo : null,
-    tipoFinal === 'caixinha' ? new Date().toISOString().split('T')[0] : null,
+    tipoFinal === 'caixinha' ? hojeBR() : null,
     registraSaidaFinal ? 1 : 0,
     meta_valor ? parseFloat(meta_valor) : null,
     tagsStr,
@@ -833,7 +834,7 @@ investimentos.put('/:id', requireAuth, async (c) => {
     observacoes !== undefined ? (observacoes || null) : existing.observacoes,
     percentual_cdi ? parseFloat(percentual_cdi) : existing.percentual_cdi,
     tipoFinal === 'caixinha' ? cdiEfetivo : existing.cdi_atual,
-    tipoFinal === 'caixinha' ? new Date().toISOString().split('T')[0] : existing.data_ultimo_calculo,
+    tipoFinal === 'caixinha' ? hojeBR() : existing.data_ultimo_calculo,
     meta_valor !== undefined ? (meta_valor ? parseFloat(meta_valor) : null) : existing.meta_valor,
     tagsStr,
     symbol !== undefined ? (symbol ? symbol.toUpperCase() : null) : existing.symbol,
@@ -877,7 +878,7 @@ investimentos.patch('/:id/rebalancear', requireAuth, async (c) => {
     await c.env.DB.prepare(
       `INSERT INTO despesas (user_id, descricao, data, categoria, subcategoria, valor, status, meio_pagamento, tipo, eh_aporte_patrimonial)
        VALUES (?, ?, ?, 'Aporte Patrimonial', 'Investimento', ?, 'pago', 'transferencia', 'aporte', 1)`
-    ).bind(user.id, descricao || `Aporte: ${inv.nome}`, new Date().toISOString().split('T')[0], valorAporte).run()
+    ).bind(user.id, descricao || `Aporte: ${inv.nome}`, hojeBR(), valorAporte).run()
   }
 
   // Verificar conquistas
@@ -974,7 +975,7 @@ investimentos.patch('/:id/resgate', requireAuth, async (c) => {
     await c.env.DB.prepare(
       `INSERT INTO receitas (user_id, descricao, data, categoria, valor)
        VALUES (?, ?, ?, 'Investimentos', ?)`
-    ).bind(user.id, descricao || `Resgate: ${inv.nome}`, new Date().toISOString().split('T')[0], valorNum).run()
+    ).bind(user.id, descricao || `Resgate: ${inv.nome}`, hojeBR(), valorNum).run()
   }
 
   return c.json({
@@ -1003,7 +1004,7 @@ investimentos.get('/vencimentos', requireAuth, async (c) => {
   ).bind(user.id, dias).all()
 
   const lista = (res.results as any[]).map(inv => {
-    const hoje = new Date()
+    const hoje = agoraBR()
     const venc = new Date(inv.data_vencimento + 'T00:00:00')
     const diasRestantes = Math.ceil((venc.getTime() - hoje.getTime()) / (1000 * 60 * 60 * 24))
     return { ...inv, dias_para_vencer: diasRestantes }

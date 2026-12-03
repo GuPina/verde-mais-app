@@ -1,3 +1,4 @@
+import { agoraBR } from '../lib/hoje'
 import { Hono } from 'hono'
 import { competenciaData, competenciaMes, filtroDespesaDoMes, filtroNaoCancelada, filtroSemAporte } from '../lib/competencia'
 import {
@@ -29,7 +30,7 @@ projecao.get('/', requireAuth, async (c) => {
   const _mesesParsed = _mesesRaw !== undefined ? parseInt(_mesesRaw) : NaN
   const mesesParam = Math.min(24, Math.max(1, Number.isNaN(_mesesParsed) ? 12 : _mesesParsed))
 
-  const hoje = new Date()
+  const hoje = agoraBR()
   const anoAtual = hoje.getFullYear()
   const mesAtual = hoje.getMonth() + 1
 
@@ -343,7 +344,7 @@ projecao.get('/', requireAuth, async (c) => {
   const metas_analise = (metasAtivas.results as any[]).map(meta => {
     const faltante = parseFloat(meta.valor_objetivo) - parseFloat(meta.valor_atual)
     const dataMeta = new Date(meta.data_meta)
-    const hoje = new Date()
+    const hoje = agoraBR()
     const mesesRestantes = Math.max(0, Math.ceil((dataMeta.getTime() - hoje.getTime()) / (1000 * 60 * 60 * 24 * 30)))
     const poupancaNecessaria = mesesRestantes > 0 ? faltante / mesesRestantes : faltante
     const viavel = mediaPonderada >= poupancaNecessaria

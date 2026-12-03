@@ -1,3 +1,4 @@
+import { anoBR, mesNumBR } from '../lib/hoje'
 import { Hono } from 'hono'
 import { competenciaData } from '../lib/competencia'
 import { requireAuth } from './auth'
@@ -73,8 +74,8 @@ function detectarIntent(msg: string): Intent {
 }
 
 async function processarIntent(intent: Intent, userId: number, db: D1Database, msg: string): Promise<{ response: string; sugestoes: string[] }> {
-  const mes = new Date().getMonth() + 1
-  const ano = new Date().getFullYear()
+  const mes = mesNumBR()
+  const ano = anoBR()
   const mesPad = String(mes).padStart(2, '0')
   const prefix = `${ano}-${mesPad}`
 

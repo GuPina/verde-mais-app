@@ -1,3 +1,4 @@
+import { agoraBR } from '../lib/hoje'
 import { baseIA, modeloIA, fetchIA } from '../lib/ia'
 import { Hono } from 'hono'
 import { requireAuth } from './auth'
@@ -651,7 +652,7 @@ comprasFantasma.get('/recorrentes/historico-economia', requireAuth, async (c) =>
 
   const items = result.results as any[]
 
-  const hoje = new Date()
+  const hoje = agoraBR()
   let totalEconomiaMensal = 0
   let totalEconomiaAcumulada = 0
   let totalEconomiaAnual = 0
