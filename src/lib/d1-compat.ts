@@ -428,6 +428,27 @@ export class BancoCompativel {
   }
 
   /**
+   * Roda `fn` dentro de uma transação. O `tx` recebido tem a mesma cara do
+   * banco (prepare/batch/transacao), então as funções que recebem `db` podem
+   * receber `tx` sem mudar nada. Erro em qualquer ponto desfaz tudo — uma
+   * compra parcelada não fica mais com metade das parcelas gravadas.
+   */
+  async transacao<T>(fn: (tx: Transacao) => Promise<T>): Promise<T> {
+    const cliente = await this.pool.connect()
+    try {
+      await cliente.query('BEGIN')
+      const r = await fn(new Transacao(this.pool, cliente))
+      await cliente.query('COMMIT')
+      return r
+    } catch (e) {
+      await cliente.query('ROLLBACK').catch(() => {})
+      throw e
+    } finally {
+      cliente.release()
+    }
+  }
+
+  /**
    * Executa uma consulta arbitrária dentro de uma transação READ ONLY.
    *
    * É o que sustenta o console SQL do painel admin. Filtro por texto —
@@ -459,6 +480,31 @@ export class BancoCompativel {
       cliente.release()
     }
   }
+}
+
+/** Banco preso a uma transação aberta (ver BancoCompativel.transacao). */
+export class Transacao {
+  constructor(private pool: pg.Pool, private cliente: pg.PoolClient) {}
+  prepare(sql: string): Preparada {
+    return new Preparada(this.pool, sql, [], this.cliente)
+  }
+  async batch<T = any>(stmts: Preparada[]): Promise<D1Result<T>[]> {
+    const out: D1Result<T>[] = []
+    for (const s of stmts) out.push(await s._comCliente(this.cliente).all<T>())
+    return out
+  }
+  /** Transação dentro de transação: só continua na mesma. */
+  async transacao<T>(fn: (tx: Transacao) => Promise<T>): Promise<T> {
+    return fn(this)
+  }
+}
+
+/**
+ * Atalho para rotas: usa transação quando o banco suporta (Postgres) e cai
+ * para execução direta quando não (D1 legado, testes com banco falso).
+ */
+export async function emTransacao<T>(db: any, fn: (tx: any) => Promise<T>): Promise<T> {
+  return typeof db?.transacao === 'function' ? db.transacao(fn) : fn(db)
 }
 
 export function criarBanco(connectionString: string): BancoCompativel {

@@ -132,6 +132,8 @@ const VM = {
     if (path === '/login') return this.renderLogin()
     if (path === '/cadastro') return this.renderCadastro()
     if (path === '/verificar-email') return this.renderOTP()
+    if (path === '/esqueci-senha') return window.VMTerminalAuth.renderEsqueci(this)
+    if (path === '/redefinir-senha') return window.VMTerminalAuth.renderRedefinir(this)
     if (path === '/' || path === '') return window.location.href = '/'
     if (path.startsWith('/onboarding')) {
       if (!this.token) return window.location.href = '/login'

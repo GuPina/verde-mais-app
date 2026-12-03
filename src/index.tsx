@@ -230,6 +230,8 @@ app.get('/app/*', (c) => c.html(appShell()))
 app.get('/login', (c) => c.html(appShell()))
 app.get('/cadastro', (c) => c.html(appShell()))
 app.get('/verificar-email', (c) => c.html(appShell()))
+app.get('/esqueci-senha', (c) => c.html(appShell()))
+app.get('/redefinir-senha', (c) => c.html(appShell()))
 app.get('/onboarding', (c) => c.html(appShell()))
 app.get('/onboarding/*', (c) => c.html(appShell()))
 

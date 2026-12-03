@@ -99,3 +99,33 @@ function escaparHtml(s: string): string {
     { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] as string
   ))
 }
+
+/** Link de "esqueci minha senha". Vale 30 minutos e uma vez. */
+export async function enviarRedefinicaoSenha(
+  env: AmbienteEmail,
+  para: string,
+  nome: string,
+  link: string,
+): Promise<ResultadoEnvio> {
+  const primeiroNome = (nome || '').trim().split(/\s+/)[0] || 'Olá'
+  const html = `<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="UTF-8"></head>
+<body style="margin:0;padding:0;background:#0f0f1a;font-family:'Segoe UI',system-ui,sans-serif;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#0f0f1a;padding:32px 16px;">
+    <tr><td align="center">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#16213e;border:1px solid rgba(47,191,113,0.2);border-radius:20px;padding:36px;">
+        <tr><td align="center" style="color:#2FBF71;font-size:1.3rem;font-weight:800;padding-bottom:24px;">VerdeMais</td></tr>
+        <tr><td style="color:#e8e8f0;font-size:1rem;line-height:1.6;padding-bottom:20px;">${escaparHtml(primeiroNome)}, recebemos um pedido para criar uma nova senha na sua conta.</td></tr>
+        <tr><td align="center" style="padding:8px 0 24px;">
+          <a href="${escaparHtml(link)}" style="display:inline-block;background:#2FBF71;color:#0f0f1a;font-weight:800;text-decoration:none;border-radius:12px;padding:14px 28px;">Criar nova senha</a>
+        </td></tr>
+        <tr><td style="color:#8a8a9e;font-size:0.85rem;line-height:1.6;">O link vale por 30 minutos e só funciona uma vez. Se não foi você, ignore este e-mail: sua senha continua a mesma.</td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body></html>`
+  const texto = `${primeiroNome}, recebemos um pedido para criar uma nova senha no VerdeMais.\n\n`
+    + `Abra este link (vale 30 minutos, uma vez): ${link}\n\n`
+    + `Se não foi você, ignore este e-mail.`
+  return enviarEmail(env, para, 'Criar uma nova senha no VerdeMais', html, texto)
+}

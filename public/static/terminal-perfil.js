@@ -65,7 +65,7 @@
             <div class="td-panel__head"><div><span class="td-eyebrow">Segurança</span><h2>Alterar senha</h2></div></div>
             <div style="display:flex;flex-direction:column;gap:12px">
               <div>${this._lab('Senha atual')}<input id="pf-sa" type="password" style="${s}" autocomplete="current-password"></div>
-              <div>${this._lab('Nova senha (mín. 6)')}<input id="pf-sn" type="password" style="${s}" autocomplete="new-password"></div>
+              <div>${this._lab('Nova senha (mín. 8)')}<input id="pf-sn" type="password" style="${s}" autocomplete="new-password"></div>
               <button class="td-button" style="align-self:flex-start" onclick="VMTerminalPerfil.trocarSenha()"><i class="fas fa-lock"></i> Trocar senha</button>
             </div>
           </article>
@@ -78,6 +78,15 @@
             </div>
           </article>
         </div>
+
+        <article class="td-panel pf-dados">
+          <div class="td-panel__head"><div><span class="td-eyebrow">Seus dados</span><h2>Levar ou apagar tudo</h2></div></div>
+          <p class="pf-dados__txt">Baixe um arquivo com tudo o que você registrou aqui (lançamentos, cartões, metas, recorrências…). Ou exclua a conta: os dados são apagados de vez, sem como recuperar.</p>
+          <div class="pf-dados__acoes">
+            <button class="td-button" onclick="VMTerminalPerfil.exportar()"><i class="fas fa-download"></i> Baixar meus dados</button>
+            <button class="td-button pf-dados__excluir" onclick="VMTerminalPerfil.excluirConta()"><i class="fas fa-trash"></i> Excluir minha conta</button>
+          </div>
+        </article>
       `)
     },
 
@@ -103,7 +112,7 @@
       const vm = this._vm, g = i => document.getElementById(i)
       const senha_atual = g('pf-sa')?.value, nova_senha = g('pf-sn')?.value
       if (!senha_atual || !nova_senha) return vm.toast('Preencha as duas senhas.', 'error')
-      if (nova_senha.length < 6) return vm.toast('A nova senha precisa de ao menos 6 caracteres.', 'error')
+      if (nova_senha.length < 8) return vm.toast('A nova senha precisa de ao menos 8 caracteres.', 'error')
       const r = await vm.api('PATCH', 'perfil/senha', { senha_atual, nova_senha }).catch(e => ({ error: e.response?.data?.error }))
       if (r?.success) { vm.toast('Senha alterada.', 'success'); if (g('pf-sa')) g('pf-sa').value = ''; if (g('pf-sn')) g('pf-sn').value = '' }
       else vm.toast(r?.error || 'Erro ao trocar senha.', 'error')
@@ -115,6 +124,47 @@
       const r = await vm.api('PATCH', 'perfil/email', { email, senha }).catch(e => ({ error: e.response?.data?.error }))
       if (r?.success) { vm.toast('E-mail atualizado.', 'success'); this._d = { ...this._d, email }; if (g('pf-ep')) g('pf-ep').value = ''; this.render(vm) }
       else vm.toast(r?.error || 'Erro ao atualizar e-mail.', 'error')
+    },
+
+
+    async exportar() {
+      const vm = this._vm
+      try {
+        const r = await fetch('/api/perfil/exportar', { credentials: 'same-origin' })
+        if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Erro ao exportar.')
+        const blob = await r.blob()
+        const nome = (r.headers.get('Content-Disposition') || '').match(/filename="([^"]+)"/)?.[1] || 'verdemais-meus-dados.json'
+        const a = document.createElement('a')
+        a.href = URL.createObjectURL(blob); a.download = nome
+        document.body.appendChild(a); a.click(); a.remove()
+        setTimeout(() => URL.revokeObjectURL(a.href), 2000)
+        vm.toast('Arquivo baixado.', 'success')
+      } catch (e) { vm.toast(e.message || 'Erro ao exportar.', 'error') }
+    },
+
+    excluirConta() {
+      const vm = this._vm, s = this._st ? this._st() : ''
+      vm.showModal(`<div style="font-family:var(--terminal-font);color:var(--terminal-ink)">
+        <div style="font-size:16px;font-weight:640">Excluir a conta</div>
+        <p style="color:var(--terminal-ink-soft);font-size:13px;line-height:1.5;margin:6px 0 16px">Isso apaga <b>todos</b> os seus lançamentos, cartões, metas e históricos. Não dá para desfazer. Se quiser guardar uma cópia, baixe seus dados antes.</p>
+        <label class="pf-dados__lab" for="pf-del-senha">Sua senha</label>
+        <input id="pf-del-senha" type="password" autocomplete="current-password" class="pf-dados__in">
+        <label class="pf-dados__lab" for="pf-del-conf">Digite EXCLUIR para confirmar</label>
+        <input id="pf-del-conf" type="text" autocomplete="off" class="pf-dados__in">
+        <div style="display:flex;gap:8px;margin-top:16px">
+          <button class="td-button pf-dados__excluir" style="flex:1" onclick="VMTerminalPerfil._confirmarExclusao()"><i class="fas fa-trash"></i> Excluir para sempre</button>
+          <button class="td-button" onclick="VM.closeModal()">Cancelar</button>
+        </div></div>`, { largura: 440 })
+    },
+    async _confirmarExclusao() {
+      const vm = this._vm, g = i => document.getElementById(i)
+      const senha = g('pf-del-senha')?.value || '', confirmacao = g('pf-del-conf')?.value || ''
+      if (confirmacao.trim().toUpperCase() !== 'EXCLUIR') return vm.toast('Digite EXCLUIR para confirmar.', 'error')
+      const r = await vm.api('DELETE', 'perfil/conta', { senha, confirmacao }).catch(e => ({ error: e.response?.data?.error }))
+      if (!r?.success) return vm.toast(r?.error || 'Não foi possível excluir.', 'error')
+      localStorage.removeItem('vm_token'); localStorage.removeItem('vm_user'); localStorage.removeItem('vm_login_at')
+      vm.closeModal(); vm.toast(r.message, 'success', 6000)
+      setTimeout(() => { window.location.href = '/' }, 2000)
     },
 
     _shell(inner) {

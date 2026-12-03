@@ -155,4 +155,39 @@ perfil.patch('/email', requireAuth, async (c) => {
   return c.json({ success: true, message: 'E-mail atualizado!' })
 })
 
+
+// ─── LGPD: exportar e excluir a conta ────────────────────────────────────────
+// GET /api/perfil/exportar — tudo o que é do usuário, num JSON para baixar.
+perfil.get('/exportar', requireAuth, async (c) => {
+  const user = c.get('user')
+  const { exportarConta } = await import('../lib/conta')
+  const dados = await exportarConta(c.env.DB, user.id)
+  const nome = `verdemais-meus-dados-${new Date().toISOString().slice(0, 10)}.json`
+  return c.body(JSON.stringify(dados, null, 2), 200, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Content-Disposition': `attachment; filename="${nome}"`,
+    'Cache-Control': 'no-store',
+  })
+})
+
+// DELETE /api/perfil/conta — apaga a conta e todos os dados. Sem volta.
+// Pede a senha e a palavra EXCLUIR: um clique distraído ou uma sessão
+// esquecida aberta não bastam.
+perfil.delete('/conta', requireAuth, async (c) => {
+  const user = c.get('user')
+  const { senha, confirmacao } = await c.req.json().catch(() => ({} as any))
+  if (String(confirmacao || '').trim().toUpperCase() !== 'EXCLUIR') {
+    return c.json({ error: 'Digite EXCLUIR para confirmar.' }, 400)
+  }
+  const { verifyPassword, cookieSair } = await import('../lib/auth')
+  const row = await c.env.DB.prepare('SELECT senha FROM users WHERE id = ?').bind(user.id).first() as any
+  if (!row || !await verifyPassword(String(senha || ''), row.senha)) {
+    return c.json({ error: 'Senha incorreta.' }, 400)
+  }
+  const { excluirConta } = await import('../lib/conta')
+  await excluirConta(c.env.DB, user.id)
+  c.header('Set-Cookie', cookieSair(c))
+  return c.json({ success: true, message: 'Conta excluída. Todos os seus dados foram apagados.' })
+})
+
 export default perfil

@@ -204,6 +204,7 @@
 .terminal-auth__form h2 { margin: 8px 0 0; font-size: clamp(34px,4vw,42px); line-height: 1.08; letter-spacing: -.04em; font-weight: 560; }
 .terminal-auth__sub { margin: 10px 0 30px; color: var(--terminal-ink-soft); font-size: 13px; line-height: 1.55; }
 .terminal-alert { display: none; margin-bottom: 18px; padding: 11px 13px; color: #ffaaa9; background: rgba(255,107,107,.08); border: 1px solid rgba(255,107,107,.28); border-radius: var(--terminal-radius-sm); font-size: 12px; line-height: 1.5; }
+.terminal-alert--ok { color: #9be8bd; background: rgba(47,191,113,.08); border-color: rgba(47,191,113,.3); }
 .terminal-field { margin-bottom: 16px; }
 .terminal-field__label { display: flex; justify-content: space-between; margin-bottom: 7px; color: var(--terminal-ink); font-size: 11px; font-weight: 700; }
 .terminal-field__input { position: relative; }

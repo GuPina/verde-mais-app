@@ -1,13 +1,15 @@
 import { Hono } from 'hono'
 import { hashPassword, verifyPassword, precisaRehash, criarSessao, hashToken, cookieSessao, cookieSair, SENHA_MINIMA } from '../lib/auth'
 import { verificarConquistasParaUsuario } from './conquistas'
-import { enviarOTP } from '../lib/email'
+import { enviarOTP, enviarRedefinicaoSenha } from '../lib/email'
+import { generateToken } from '../lib/auth'
 import { comparaSegura, ipDoCliente } from '../lib/seguranca'
 
 type Bindings = {
   DB: D1Database
   RESEND_API_KEY?: string
   EMAIL_REMETENTE?: string
+  APP_URL?: string
 }
 type Variables = {
   user: { id: number; nome: string; email: string; plano: string; perfil_investidor?: string }
@@ -452,6 +454,65 @@ auth.post('/logout', requireAuth, async (c) => {
 auth.get('/me', requireAuth, async (c) => {
   const user = c.get('user')
   return c.json({ user })
+})
+
+
+// ─── Esqueci minha senha ──────────────────────────────────────────────────────
+// Antes não existia: trocar senha exigia a atual, e quem esquecia perdia a
+// conta. O link vai por e-mail com um token de uso único (o banco guarda só o
+// hash). A resposta é a mesma exista ou não a conta — senão a tela viraria um
+// jeito de descobrir quem é cliente.
+const MAX_PEDIDOS_RESET_IP = 5
+const RESET_MINUTOS = 30
+const RESPOSTA_RESET = 'Se existir uma conta com este e-mail, enviamos um link para criar uma nova senha. Confira a caixa de entrada e o spam.'
+
+auth.post('/esqueci-senha', async (c) => {
+  const { email } = await c.req.json().catch(() => ({} as any))
+  const e = String(email || '').trim().toLowerCase()
+  if (!isValidEmailFormat(e)) return c.json({ error: 'Informe um e-mail válido.' }, 400)
+
+  const chave = `reset:${ipDoCliente(c)}`
+  if (await contarFalhas(c.env.DB, chave) >= MAX_PEDIDOS_RESET_IP) {
+    return c.json({ error: `Muitos pedidos seguidos. Tente novamente em ${JANELA_MINUTOS} minutos.` }, 429,
+      { 'Retry-After': String(JANELA_MINUTOS * 60) })
+  }
+  await registrarTentativa(c.env.DB, chave, false)
+
+  const user = await c.env.DB.prepare('SELECT id, nome, email FROM users WHERE email = ?').bind(e).first() as any
+  if (user) {
+    // Um pedido novo invalida os anteriores ainda abertos.
+    await c.env.DB.prepare('UPDATE senha_redefinicoes SET usado_em = now() WHERE user_id = ? AND usado_em IS NULL').bind(user.id).run()
+    const token = generateToken()
+    await c.env.DB.prepare(
+      `INSERT INTO senha_redefinicoes (user_id, token_hash, expira_em) VALUES (?, ?, now() + interval '${RESET_MINUTOS} minutes')`
+    ).bind(user.id, await hashToken(token)).run()
+    const base = (c.env.APP_URL || new URL(c.req.url).origin).replace(/\/$/, '')
+    const envio = await enviarRedefinicaoSenha(c.env, user.email, user.nome, `${base}/redefinir-senha?token=${token}`)
+    // O link não vai para o log: com ele qualquer um com acesso ao log entraria na conta.
+    if (!envio.enviado) console.error(`Link de nova senha não enviado (user ${user.id}): ${envio.motivo}`)
+  }
+  return c.json({ success: true, message: RESPOSTA_RESET })
+})
+
+auth.post('/redefinir-senha', async (c) => {
+  const { token, nova_senha } = await c.req.json().catch(() => ({} as any))
+  if (!token || typeof token !== 'string') return c.json({ error: 'Link inválido.' }, 400)
+  if (String(nova_senha || '').length < SENHA_MINIMA) {
+    return c.json({ error: `A senha precisa ter pelo menos ${SENHA_MINIMA} caracteres.` }, 400)
+  }
+  const pedido = await c.env.DB.prepare(
+    'SELECT id, user_id FROM senha_redefinicoes WHERE token_hash = ? AND usado_em IS NULL AND expira_em > now()'
+  ).bind(await hashToken(token)).first() as any
+  if (!pedido) return c.json({ error: 'Este link expirou ou já foi usado. Peça um novo.', expirado: true }, 400)
+
+  const novoHash = await hashPassword(String(nova_senha))
+  await c.env.DB.batch([
+    c.env.DB.prepare('UPDATE senha_redefinicoes SET usado_em = now() WHERE id = ?').bind(pedido.id),
+    c.env.DB.prepare('UPDATE users SET senha = ? WHERE id = ?').bind(novoHash, pedido.user_id),
+    // Quem estava logado com a senha antiga sai de todos os aparelhos.
+    c.env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(pedido.user_id),
+  ])
+  return c.json({ success: true, message: 'Senha criada. Entre com a nova senha.' })
 })
 
 // ─── Aliases para compatibilidade ────────────────────────────────────────────

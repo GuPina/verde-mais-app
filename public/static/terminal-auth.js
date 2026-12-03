@@ -41,6 +41,96 @@
     </div>`
 
   window.VMTerminalAuth = {
+    // ─── Esqueci minha senha ──────────────────────────────────────────────
+    renderEsqueci(vm) {
+      document.getElementById('app').innerHTML = authShell({
+        eyebrow: 'Recuperar acesso',
+        title: 'Acontece com',
+        titleEmphasis: 'todo mundo.',
+        story: 'Mandamos um link para o seu e-mail. Ele vale por 30 minutos e cria uma senha nova — seus dados continuam todos aqui.',
+        form: `
+          <div class="terminal-auth__eyebrow">Esqueci minha senha</div>
+          <h2>Vamos criar uma nova.</h2>
+          <p class="terminal-auth__sub">Informe o e-mail da sua conta.</p>
+          <div id="auth-error" class="terminal-alert" role="alert" aria-live="polite"></div>
+          <div id="auth-ok" class="terminal-alert terminal-alert--ok" role="status" aria-live="polite" style="display:none"></div>
+          <form id="esqueci-form">
+            <div class="terminal-field">
+              <label class="terminal-field__label" for="esqueci-email">E-mail</label>
+              <div class="terminal-field__input">
+                <i class="fas fa-envelope" aria-hidden="true"></i>
+                <input type="email" id="esqueci-email" autocomplete="email" placeholder="seu@email.com" required>
+              </div>
+            </div>
+            <button class="terminal-btn terminal-btn--primary terminal-btn--large terminal-auth__submit" type="submit" id="esqueci-btn">Enviar link <i class="fas fa-arrow-right" aria-hidden="true"></i></button>
+          </form>
+          <div class="terminal-auth__switch">Lembrou? <a href="/login">Entrar</a></div>`
+      })
+      const form = document.getElementById('esqueci-form')
+      form.addEventListener('submit', async (ev) => {
+        ev.preventDefault()
+        const btn = document.getElementById('esqueci-btn'), err = document.getElementById('auth-error'), ok = document.getElementById('auth-ok')
+        btn.disabled = true; err.style.display = 'none'
+        try {
+          const r = await axios.post('/api/auth/esqueci-senha', { email: document.getElementById('esqueci-email').value.trim() })
+          ok.textContent = r.data.message; ok.style.display = 'block'; form.style.display = 'none'
+        } catch (e) {
+          err.textContent = e.response?.data?.error || 'Não foi possível enviar agora. Tente de novo.'
+          err.style.display = 'block'; btn.disabled = false
+        }
+      })
+    },
+
+    renderRedefinir(vm) {
+      const token = new URLSearchParams(location.search).get('token') || ''
+      document.getElementById('app').innerHTML = authShell({
+        eyebrow: 'Nova senha',
+        title: 'Quase lá,',
+        titleEmphasis: 'plantador.',
+        story: 'Escolha uma senha nova com pelo menos 8 caracteres. Por segurança, todos os aparelhos conectados saem da conta.',
+        form: `
+          <div class="terminal-auth__eyebrow">Criar nova senha</div>
+          <h2>Defina sua nova senha.</h2>
+          <div id="auth-error" class="terminal-alert" role="alert" aria-live="polite"></div>
+          <form id="redef-form">
+            <div class="terminal-field">
+              <label class="terminal-field__label" for="redef-senha">Nova senha</label>
+              <div class="terminal-field__input">
+                <i class="fas fa-lock" aria-hidden="true"></i>
+                <input type="password" id="redef-senha" autocomplete="new-password" minlength="8" placeholder="Mínimo de 8 caracteres" required>
+              </div>
+            </div>
+            <div class="terminal-field">
+              <label class="terminal-field__label" for="redef-senha2">Repita a senha</label>
+              <div class="terminal-field__input">
+                <i class="fas fa-lock" aria-hidden="true"></i>
+                <input type="password" id="redef-senha2" autocomplete="new-password" minlength="8" required>
+              </div>
+            </div>
+            <button class="terminal-btn terminal-btn--primary terminal-btn--large terminal-auth__submit" type="submit" id="redef-btn">Salvar nova senha <i class="fas fa-arrow-right" aria-hidden="true"></i></button>
+          </form>
+          <div class="terminal-auth__switch"><a href="/esqueci-senha">Pedir outro link</a></div>`
+      })
+      const err = document.getElementById('auth-error')
+      if (!token) { err.textContent = 'Link incompleto. Abra o link do e-mail de novo ou peça outro.'; err.style.display = 'block' }
+      document.getElementById('redef-form').addEventListener('submit', async (ev) => {
+        ev.preventDefault()
+        const a = document.getElementById('redef-senha').value, b = document.getElementById('redef-senha2').value
+        err.style.display = 'none'
+        if (a !== b) { err.textContent = 'As duas senhas não são iguais.'; err.style.display = 'block'; return }
+        const btn = document.getElementById('redef-btn'); btn.disabled = true
+        try {
+          const r = await axios.post('/api/auth/redefinir-senha', { token, nova_senha: a })
+          localStorage.removeItem('vm_token'); localStorage.removeItem('vm_user')
+          vm.toast(r.data.message, 'success')
+          setTimeout(() => { window.location.href = '/login' }, 1200)
+        } catch (e) {
+          err.textContent = e.response?.data?.error || 'Não foi possível salvar. Tente de novo.'
+          err.style.display = 'block'; btn.disabled = false
+        }
+      })
+    },
+
     renderLogin(vm) {
       document.getElementById('app').innerHTML = authShell({
         eyebrow: 'Você chegou',
@@ -70,6 +160,7 @@
             </div>
             <button class="terminal-btn terminal-btn--primary terminal-btn--large terminal-auth__submit" type="submit" id="login-btn">Entrar <i class="fas fa-arrow-right" aria-hidden="true"></i></button>
           </form>
+          <div class="terminal-auth__switch"><a href="/esqueci-senha">Esqueci minha senha</a></div>
           <div class="terminal-auth__switch">Novo por aqui? <a href="/cadastro">Criar conta grátis</a></div>
           <div class="terminal-auth__meta">Acesso protegido por limite de tentativas e sessão autenticada.</div>
           <a class="terminal-back" href="/"><i class="fas fa-arrow-left" aria-hidden="true"></i> Voltar ao site</a>`

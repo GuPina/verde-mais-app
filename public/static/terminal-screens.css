@@ -2232,3 +2232,12 @@ span.fp-lanc__papel { color: var(--terminal-ink-soft); }
 .rx-check b { color: var(--terminal-primary); }
 .rx-resumo { margin: 12px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--terminal-ink-soft); }
 .rx-resumo b { color: var(--terminal-ink); }
+
+/* Perfil — exportar / excluir conta */
+.pf-dados { margin-top: 16px; }
+.pf-dados__txt { color: var(--terminal-ink-soft); font-size: 13px; line-height: 1.55; margin: 0 0 14px; max-width: 70ch; }
+.pf-dados__acoes { display: flex; gap: 10px; flex-wrap: wrap; }
+.td-button.pf-dados__excluir { color: #ff8a8a; border-color: rgba(255, 107, 107, .35); }
+.td-button.pf-dados__excluir:hover { background: rgba(255, 107, 107, .1); }
+.pf-dados__lab { display: block; font: 600 11px/1 var(--terminal-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--terminal-ink-soft); margin: 10px 0 6px; }
+.pf-dados__in { width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--terminal-line); background: var(--terminal-surface, #0f1512); color: var(--terminal-ink); font: 14px var(--terminal-font); }
