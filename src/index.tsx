@@ -1,6 +1,7 @@
 import { ativo } from './lib/ativos'
 import { Hono } from 'hono'
 import { cors } from 'hono/cors'
+import { contextStorage } from 'hono/context-storage'
 import { bodyLimit } from 'hono/body-limit'
 import { limiteGeral } from './lib/protecao'
 import authRoutes from './routes/auth'
@@ -87,6 +88,10 @@ app.onError((err, c) => {
     dica: `Se acontecer de novo, me mande o código ${ref} — é por ele que o erro é encontrado no log.`,
   }, 500)
 })
+
+// Contexto da requisição acessível fora da rota (a cota da IA usa para saber
+// de qual usuário é a chamada sem mudar a assinatura de cada função).
+app.use('*', contextStorage())
 
 // CORS: o app e a API estão no mesmo domínio, então nenhuma origem externa
 // precisa ler as respostas. Antes era `origin: '*'`. Se um dia existir um

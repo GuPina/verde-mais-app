@@ -1,3 +1,4 @@
+import { baseIA, modeloIA, fetchIA } from '../lib/ia'
 /**
  * categorizacao.ts — VerdeMais
  *
@@ -182,16 +183,16 @@ async function categorizarViaIA(
     return descricoes.map(d => categorizarLocal(d))
   }
 
-  const baseURL = (env.OPENAI_BASE_URL || 'https://www.genspark.ai/api/llm_proxy/v1').replace(/\/$/, '')
+  const baseURL = baseIA(env)
 
   // Para 1 descrição: chamada simples
   if (descricoes.length === 1) {
     try {
-      const res = await fetch(`${baseURL}/chat/completions`, {
+      const res = await fetchIA(`${baseURL}/chat/completions`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
         body: JSON.stringify({
-          model: 'gpt-5.4-mini',
+          model: modeloIA(),
           messages: [
             { role: 'system', content: SYSTEM_PROMPT },
             { role: 'user', content: `Descrição da despesa: ${descricoes[0]}` }
@@ -214,11 +215,11 @@ async function categorizarViaIA(
   const listaFormatada = descricoes.map((d, i) => `${i + 1}. ${d}`).join('\n')
 
   try {
-    const res = await fetch(`${baseURL}/chat/completions`, {
+    const res = await fetchIA(`${baseURL}/chat/completions`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
       body: JSON.stringify({
-        model: 'gpt-5.4-mini',
+        model: modeloIA(),
         messages: [
           {
             role: 'system',

@@ -1,3 +1,4 @@
+import { baseIA, modeloIA, fetchIA } from '../lib/ia'
 import { Hono } from 'hono'
 import { requireAuth } from './auth'
 import { normalizarDescricao } from '../lib/identidade'
@@ -120,7 +121,7 @@ async function classificarComIA(
   despesas: Array<{ descricao: string; valor: number; ocorrencias: number; intervalo_medio: number }>
 ): Promise<Array<{ descricao: string; is_assinatura: boolean; confianca: number; service_nome: string; tipo: string; motivo: string }>> {
   const apiKey = env.OPENAI_API_KEY
-  const baseURL = (env.OPENAI_BASE_URL || 'https://www.genspark.ai/api/llm_proxy/v1').replace(/\/$/, '')
+  const baseURL = baseIA(env)
 
   if (!apiKey || despesas.length === 0) return []
 
@@ -145,14 +146,14 @@ Responda APENAS com um array JSON válido no formato:
 [{"descricao":"nome exato","is_assinatura":true/false,"confianca":0-100,"service_nome":"nome do serviço","tipo":"streaming/software/fitness/telecom/health/insurance/other","motivo":"razão breve"}]`
 
   try {
-    const response = await fetch(`${baseURL}/chat/completions`, {
+    const response = await fetchIA(`${baseURL}/chat/completions`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${apiKey}`,
       },
       body: JSON.stringify({
-        model: 'gpt-5.4-mini',
+        model: modeloIA(),
         messages: [{ role: 'user', content: prompt }],
         temperature: 0.1,
         max_tokens: 2000,

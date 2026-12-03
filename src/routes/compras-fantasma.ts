@@ -1,3 +1,4 @@
+import { baseIA, modeloIA, fetchIA } from '../lib/ia'
 import { Hono } from 'hono'
 import { requireAuth } from './auth'
 
@@ -144,7 +145,7 @@ async function classificarRecorrentesComIA(
   motivo: string
 }>> {
   const apiKey = env.OPENAI_API_KEY
-  const baseURL = (env.OPENAI_BASE_URL || 'https://www.genspark.ai/api/llm_proxy/v1').replace(/\/$/, '')
+  const baseURL = baseIA(env)
 
   if (!apiKey || grupos.length === 0) return []
 
@@ -172,14 +173,14 @@ Responda APENAS com array JSON válido:
 }]`
 
   try {
-    const response = await fetch(`${baseURL}/chat/completions`, {
+    const response = await fetchIA(`${baseURL}/chat/completions`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${apiKey}`,
       },
       body: JSON.stringify({
-        model: 'gpt-5.4-mini',
+        model: modeloIA(),
         messages: [{ role: 'user', content: prompt }],
         temperature: 0.15,
         max_tokens: 3000,

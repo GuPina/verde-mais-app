@@ -1,3 +1,4 @@
+import { baseIA, modeloIA, fetchIA } from '../lib/ia'
 // src/routes/assistente.ts
 // Assistente IA Conversacional VerdeMais — v3.0 — OpenAI gpt-5-mini + perfil investidor
 
@@ -507,7 +508,7 @@ assistente.post('/chat', requireAuth, async (c) => {
   if (c.env.OPENAI_API_KEY) {
     try {
       const apiKey  = c.env.OPENAI_API_KEY
-      const baseURL = (c.env.OPENAI_BASE_URL || 'https://www.genspark.ai/api/llm_proxy/v1').replace(/\/$/, '')
+      const baseURL = baseIA(c.env)
       const primeiro = user.nome.split(' ')[0]
 
       // ── Perfil de investidor ───────────────────────────────────────────
@@ -653,11 +654,11 @@ ${sugestaoInv}
 Resposta de referência a melhorar (use os dados acima para tornar mais precisa e personalizada):
 ${resposta}`
 
-      const llmRes = await fetch(`${baseURL}/chat/completions`, {
+      const llmRes = await fetchIA(`${baseURL}/chat/completions`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
         body: JSON.stringify({
-          model: 'gpt-5.4-mini',
+          model: modeloIA(),
           messages: [
             { role: 'system', content: systemPrompt },
             { role: 'user',   content: mensagem }

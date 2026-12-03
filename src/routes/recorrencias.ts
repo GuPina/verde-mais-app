@@ -1,3 +1,4 @@
+import { baseIA, modeloIA, fetchIA } from '../lib/ia'
 import { Hono } from 'hono'
 import { requireAuth } from './auth'
 import { ensureTag, COR_MODULO } from '../utils/tags-helper'
@@ -425,7 +426,7 @@ async function carregarRec(db: D1Database, userId: number, idBruto: string) {
 async function opiniaoDaIA(env: Bindings, rec: Recorrencia, exemplos: string[], cands: Candidato[]) {
   const apiKey = env.OPENAI_API_KEY
   if (!apiKey || !cands.length) return null
-  const baseURL = (env.OPENAI_BASE_URL || 'https://www.genspark.ai/api/llm_proxy/v1').replace(/\/$/, '')
+  const baseURL = baseIA(env)
   const prompt = `Você ajuda a organizar finanças pessoais no Brasil. Existe uma conta recorrente chamada "${rec.descricao}" (${rec.tipo}, ${rec.valor_variavel ? 'valor variável' : `cerca de R$ ${Number(rec.valor).toFixed(2)}`}, todo dia ${rec.dia_vencimento}, categoria ${rec.categoria || '—'}).
 Lançamentos já confirmados dela: ${exemplos.length ? exemplos.map(e => `"${e}"`).join(', ') : 'nenhum'}.
 Para cada lançamento abaixo, diga se ele É essa mesma conta escrita de outro jeito (ex.: "Juros de obra" e "Evolução de obra" são a mesma cobrança do financiamento na planta) ou se é outra coisa (ex.: "Claude" e "ChatGPT" são assinaturas diferentes, mesmo sendo as duas de IA).
@@ -434,10 +435,10 @@ Responda APENAS com um array JSON: [{"id":123,"mesma":true,"confianca":0-100,"mo
   try {
     const ctl = new AbortController()
     const t = setTimeout(() => ctl.abort(), 20000)
-    const res = await fetch(`${baseURL}/chat/completions`, {
+    const res = await fetchIA(`${baseURL}/chat/completions`, {
       method: 'POST', signal: ctl.signal,
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
-      body: JSON.stringify({ model: 'gpt-5.4-mini', messages: [{ role: 'user', content: prompt }], temperature: 0, max_tokens: 1500 }),
+      body: JSON.stringify({ model: modeloIA(), messages: [{ role: 'user', content: prompt }], temperature: 0, max_tokens: 1500 }),
     }).finally(() => clearTimeout(t))
     if (!res.ok) return null
     const data = await res.json() as any

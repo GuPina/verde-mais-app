@@ -1,3 +1,4 @@
+import { baseIA, modeloIA, fetchIA } from '../lib/ia'
 /**
  * organizador.ts — VerdeMais v3.2
  *
@@ -367,7 +368,7 @@ router.post('/sugerir-ia', requireAuth, async (c) => {
   if (categoriasInput.length === 0) return c.json({ error: 'Informe a lista de categorias.' }, 400)
 
   const apiKey = c.env.OPENAI_API_KEY
-  const baseURL = (c.env.OPENAI_BASE_URL || 'https://www.genspark.ai/api/llm_proxy/v1').replace(/\/$/, '')
+  const baseURL = baseIA(c.env)
 
   const systemPrompt = `Você é um assistente financeiro especialista em organização de dados pessoais.
 Analise a lista de categorias de despesas abaixo e retorne um JSON com sugestões de organização.
@@ -400,11 +401,11 @@ Categorias para analisar:`
   try {
     const listaStr = categoriasInput.map((c, i) => `${i + 1}. ${c}`).join('\n')
 
-    const res = await fetch(`${baseURL}/chat/completions`, {
+    const res = await fetchIA(`${baseURL}/chat/completions`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
       body: JSON.stringify({
-        model: 'gpt-5.4-mini',
+        model: modeloIA(),
         messages: [
           { role: 'system', content: systemPrompt },
           { role: 'user', content: listaStr },

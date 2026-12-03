@@ -1,3 +1,4 @@
+import { baseIA, modeloIA, fetchIA } from '../lib/ia'
 import { Hono } from 'hono'
 import { competenciaData, competenciaMes, filtroDespesaDoMes, filtroNaoCancelada, filtroSemAporte } from '../lib/competencia'
 import { requireAuth } from './auth'
@@ -491,7 +492,7 @@ OU
 {"acao":"criar_nova","tag":"Nome Sugerido"}`
 
   const apiKey = (c.env as any).OPENAI_API_KEY
-  const baseUrl = ((c.env as any).OPENAI_BASE_URL || 'https://api.openai.com/v1').replace(/\/$/, '')
+  const baseUrl = baseIA((c.env as any))
 
   if (!apiKey) {
     // Fallback sem IA: sugerir pela categoria
@@ -504,11 +505,11 @@ OU
   }
 
   try {
-    const res = await fetch(`${baseUrl}/chat/completions`, {
+    const res = await fetchIA(`${baseUrl}/chat/completions`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
       body: JSON.stringify({
-        model: 'gpt-5.4-mini',
+        model: modeloIA(),
         messages: [{ role: 'user', content: prompt }],
         max_tokens: 80,
         temperature: 0.1,

@@ -1,3 +1,4 @@
+import { baseIA, modeloIA, fetchIA } from '../lib/ia'
 // src/routes/importacao.ts — v5.0
 // Melhorias v5: detecção de investimentos, recorrências, OCR via OpenAI Vision
 import { Hono } from 'hono'
@@ -1026,7 +1027,7 @@ importacao.post('/ocr', requireAuth, async (c) => {
     }
 
     const apiKey  = c.env.OPENAI_API_KEY
-    const baseUrl = (c.env.OPENAI_BASE_URL || 'https://www.genspark.ai/api/llm_proxy/v1').replace(/\/$/, '')
+    const baseUrl = baseIA(c.env)
 
     if (!apiKey) {
       return c.json({ error: 'Chave de API não configurada. Contate o suporte.' }, 503)
@@ -1059,14 +1060,14 @@ Regras importantes:
 - Categorias sugeridas: Alimentação, Transporte, Moradia, Saúde, Educação, Lazer, Streaming, Telecomunicações, Seguros, Financiamentos, Transferência, Salário, Rendimentos, Investimentos, Outros
 - Retorne APENAS o JSON, sem texto adicional`
 
-    const aiResp = await fetch(`${baseUrl}/chat/completions`, {
+    const aiResp = await fetchIA(`${baseUrl}/chat/completions`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${apiKey}`,
       },
       body: JSON.stringify({
-        model: 'gpt-5.4-mini',
+        model: modeloIA(),
         max_tokens: 4000,
         messages: [
           {

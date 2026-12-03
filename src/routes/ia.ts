@@ -1,3 +1,4 @@
+import { baseIA, modeloIA, fetchIA } from '../lib/ia'
 import { Hono } from 'hono'
 import { sqlLimiteDisponivel } from '../lib/limite-cartao'
 import { requireAuth } from './auth'
@@ -1175,7 +1176,7 @@ Retorne EXCLUSIVAMENTE um JSON válido:
 }`
 
     const apiKey  = c.env.OPENAI_API_KEY
-    const baseUrl = (c.env.OPENAI_BASE_URL || 'https://api.openai.com/v1').replace(/\/$/, '')
+    const baseUrl = baseIA(c.env)
 
     // Verificar se chave de IA está configurada antes de chamar
     if (!apiKey || apiKey.trim() === '') {
@@ -1188,11 +1189,11 @@ Retorne EXCLUSIVAMENTE um JSON válido:
 
     let aiRes: Response
     try {
-      aiRes = await fetch(`${baseUrl}/chat/completions`, {
+      aiRes = await fetchIA(`${baseUrl}/chat/completions`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
         body: JSON.stringify({
-          model: 'gpt-5.4-mini',
+          model: modeloIA(),
           messages: [{ role: 'user', content: prompt }],
           max_tokens: 2500,
           temperature: 0.6,
@@ -1367,7 +1368,7 @@ ia.post('/tag-sugestao', requireAuth, async (c) => {
   // ── Chamar IA para decisão final (quando matching local é inconclusivo) ────
   try {
     const apiKey  = c.env.OPENAI_API_KEY
-    const baseUrl = (c.env.OPENAI_BASE_URL || 'https://api.openai.com/v1').replace(/\/$/, '')
+    const baseUrl = baseIA(c.env)
     if (!apiKey) throw new Error('sem api key')
 
     // Histórico recente do usuário: padrões de tag que ele já usou
@@ -1406,11 +1407,11 @@ FORMATO DA RESPOSTA (apenas JSON, sem texto extra):
 OU
 {"acao": "criar_nova", "tag": "Nome Sugerido"}`
 
-    const aiRes = await fetch(`${baseUrl}/chat/completions`, {
+    const aiRes = await fetchIA(`${baseUrl}/chat/completions`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
       body: JSON.stringify({
-        model: 'gpt-5.4-mini',
+        model: modeloIA(),
         messages: [{ role: 'user', content: prompt }],
         max_tokens: 60,
         temperature: 0.1
