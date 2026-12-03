@@ -10,7 +10,9 @@ mexem em dinheiro — criar, parcelar, receber, editar. É a parte que os testes
 scripts/e2e.sh
 ```
 
-O script cria um Postgres temporário, aplica as quinze migrations, sobe o servidor
+O mesmo script roda no GitHub Actions a cada push (`.github/workflows/ci.yml`).
+
+O script cria um Postgres temporário, aplica as migrations, sobe o servidor
 numa porta livre, roda os fluxos e derruba tudo no fim — inclusive se um teste
 estourar. Nada toca banco de produção: ele se recusa a rodar se `DATABASE_URL`
 já estiver apontando para algum lugar.
@@ -41,3 +43,6 @@ A varredura de telas precisa de Playwright e de uma volta pelas bibliotecas de
 CDN (ver o achado sobre dependência externa no relatório de QA). Ela vive em
 `tests/e2e/telas.py` e roda à parte, porque depende de um binário de navegador
 que nem toda máquina tem.
+| Segurança (`seguranca.mjs`) | Página sem CSP/nosniff/X-Frame-Options; CORS aberto; token em texto puro no banco; cookie sem HttpOnly; hash de senha antigo que não é regravado; escrita só com cookie vinda de outro site; corpo gigante; senha de 7 caracteres |
+| Conta (`conta.mjs`) | "Esqueci minha senha" revelando se a conta existe; link usado duas vezes ou vencido; sessão antiga sobrevivendo à troca; exportação com hash ou token; exclusão deixando linha para trás |
+| Vínculo em coluna | Editar a observação de uma parcela e ela ficar órfã ao excluir o financiamento |

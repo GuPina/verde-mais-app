@@ -17,41 +17,21 @@ TELAS = [
 falhas, erros_console, vazias = [], [], []
 
 with sync_playwright() as p:
-    b = p.chromium.launch(headless=True, executable_path='/opt/pw-browsers/chromium-1194/chrome-linux/chrome')
+    b = p.chromium.launch(headless=True)
     pg = b.new_page(viewport={'width': 1440, 'height': 900})
 
-    # O container não alcança CDN. Sem isto, `axios` fica undefined, NENHUMA
-    # chamada de API sai e toda tela mostra "Não foi possível carregar" — o que
-    # pareceria 26 telas quebradas e seria falha do ambiente, não do app.
-    LOCAIS = {
-        'axios': '/tmp/verde-mais-app/node_modules/axios/dist/axios.min.js',
-        'chart': '/tmp/verde-mais-app/node_modules/chart.js/dist/chart.umd.js',
-    }
-    def servir(route):
-        u = route.request.url
-        corpo = open(LOCAIS['axios']).read() if 'axios' in u else (
-                open(LOCAIS['chart']).read() if 'chart' in u else '')
-        # Tailwind e FontAwesome são só aparência: respondem vazio.
-        route.fulfill(status=200, body=corpo,
-            content_type='text/css' if u.endswith('.css') else 'application/javascript')
-    pg.route(re.compile(r'^https://cdn'), servir)
+    # As bibliotecas agora são servidas pelo próprio app. Qualquer pedido para
+    # fora é defeito (CDN esquecido) e é bloqueado e contado aqui.
+    externos = []
+    def fora(route):
+        externos.append(route.request.url); route.abort()
+    pg.route(re.compile(r'^https?://(?!localhost)'), fora)
 
-    # Token obtido fora do navegador e injetado ANTES de qualquer navegação:
-    # ir para /app sem token redireciona para o login e destrói o contexto.
-    import urllib.request
-    req = urllib.request.Request(BASE + '/api/auth/login',
-        data=json.dumps({'email': cred['email'], 'senha': cred['senha']}).encode(),
-        headers={'Content-Type': 'application/json'})
-    sessao = json.loads(urllib.request.urlopen(req).read())
-    # O app lê TRÊS chaves (app.js:94-99): sem vm_user e vm_login_at ele se
-    # considera deslogado, renderiza o menu e falha em carregar cada tela.
-    pg.add_init_script(
-        "try {"
-        f"localStorage.setItem('vm_token', {json.dumps(sessao['token'])});"
-        f"localStorage.setItem('vm_user', {json.dumps(json.dumps(sessao.get('user') or {}))});"
-        "localStorage.setItem('vm_login_at', String(Date.now()));"
-        "} catch (e) {}")
-    print('sessão injetada\n')
+    # Entra pelo formulário, como uma pessoa: a sessão vai num cookie HttpOnly.
+    pg.goto(BASE + '/login')
+    pg.fill('#login-email', cred['email']); pg.fill('#login-senha', cred['senha'])
+    pg.click('#login-btn'); pg.wait_for_url('**/app**', timeout=20000)
+    print('sessão aberta\n')
 
     for t in TELAS:
         msgs = []
@@ -88,4 +68,5 @@ with sync_playwright() as p:
 
 json.dump({'falhas': falhas, 'console': erros_console, 'vazias': vazias},
           open('/tmp/claude-0/qa/telas.json', 'w'), indent=1, ensure_ascii=False)
+print('pedidos para fora do app:', sorted(set(externos)) or 'nenhum')
 print(f'\n{len(falhas)} tela(s) quebrada(s) · {len(erros_console)} com erro de console · {len(vazias)} suspeitas de vazia')

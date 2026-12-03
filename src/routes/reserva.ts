@@ -135,7 +135,9 @@ reserva.get('/progresso', requireAuth, async (c) => {
   const leg = esp ? null : await c.env.DB.prepare(
     'SELECT * FROM reserva_emergencia WHERE user_id = ? LIMIT 1'
   ).bind(user.id).first() as any
-  if (!esp && !leg) return c.json({ error: 'Nenhuma reserva encontrada. Crie uma primeiro.' }, 404)
+  // Sem reserva não é erro: é o estado inicial. Antes vinha 404 e a tela
+  // registrava uma falha de rede no console a cada visita.
+  if (!esp && !leg) return c.json({ sem_reserva: true, projecao: null, meta: null })
 
   const r = esp
     ? { id: esp.id, nome: esp.name, banco: esp.institution ?? null, valor_atual: Number(esp.current_amount), objetivo_meses: 6 }
