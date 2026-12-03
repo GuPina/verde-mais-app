@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { sqlLimiteDisponivel } from '../lib/limite-cartao'
 import { requireAuth } from './auth'
-import { corrigir, type ParcelaRecebivel } from '../lib/recebiveis'
+import { corrigir, dividirParcial, type ParcelaRecebivel } from '../lib/recebiveis'
 import { somarMeses } from '../lib/fatura'
 import { ehDataISO } from '../lib/validacao'
 
@@ -633,7 +633,7 @@ antecipacao.get('/recebimentos/:id/parcelas', requireAuth, async (c) => {
   if (!rec) return c.json({ error: 'Recebimento não encontrado' }, 404)
 
   const parcelas = await c.env.DB.prepare(
-    `SELECT * FROM recebimentos_parcelas WHERE recebimento_id=? ORDER BY numero_parcela ASC`
+    `SELECT * FROM recebimentos_parcelas WHERE recebimento_id=? ORDER BY numero_parcela ASC, id ASC`
   ).bind(id).all<any>()
 
   const lista = (parcelas.results || []) as any[]
@@ -795,7 +795,7 @@ antecipacao.patch('/recebimentos/parcelas/:id/receber', requireAuth, async (c) =
   if (parcelaId === null) return c.json({ error: 'ID inválido.' }, 400)
   const body = await c.req.json()
   // valor_real: permite informar o valor efetivamente recebido (reajuste INCC, etc)
-  const { data_recebimento, criar_receita = true, valor_real, observacoes } = body
+  const { data_recebimento, criar_receita = true, valor_real, observacoes, valor_original, gerar_saldo, data_saldo } = body
 
   const parcela = await c.env.DB.prepare(
     `SELECT p.*, r.descricao as rec_descricao, r.tipo as rec_tipo
@@ -828,10 +828,28 @@ antecipacao.patch('/recebimentos/parcelas/:id/receber', requireAuth, async (c) =
   }
   const diferenca = Math.round((valorEfetivo - valorPrevisto) * 100) / 100
 
+  // Recebimento parcial: entrou menos do que a parcela devia trazer. O que
+  // falta vira uma parcela nova (ver dividirParcial em lib/recebiveis).
+  let valorOriginal: number | null = null
+  if (valor_original !== undefined && valor_original !== null && valor_original !== '') {
+    valorOriginal = parseValorPos(valor_original)
+    if (valorOriginal === null) return c.json({ error: 'Valor original da parcela deve ser maior que zero.' }, 400)
+  }
+  const divisao = valorOriginal != null && gerar_saldo !== false
+    ? dividirParcial({ previsto: valorPrevisto, original: valorOriginal, pago: valorEfetivo })
+    : null
+  let dataSaldo: string | null = null
+  if (divisao) {
+    if (data_saldo && !dataValida(data_saldo)) return c.json({ error: 'Data da parcela do saldo inválida.' }, 400)
+    dataSaldo = data_saldo ? String(data_saldo).slice(0, 10) : proximoMes(parcela.data_prevista, dataRec)
+  }
+
   // Criar receita automaticamente se solicitado
   let receitaId = null
   if (criar_receita) {
-    const descReceita = diferenca !== 0
+    const descReceita = divisao
+      ? `${parcela.rec_descricao} — Parcela ${parcela.numero_parcela} (parcial)`
+      : diferenca !== 0
       ? `${parcela.rec_descricao} — Parcela ${parcela.numero_parcela} (reaj. ${diferenca > 0 ? '+' : ''}${diferenca.toFixed(2)})`
       : `${parcela.rec_descricao} — Parcela ${parcela.numero_parcela}`
     // RP8: grava o vínculo de volta (recebimento/parcela) na própria receita
@@ -847,10 +865,13 @@ antecipacao.patch('/recebimentos/parcelas/:id/receber', requireAuth, async (c) =
   await c.env.DB.prepare(
     `UPDATE recebimentos_parcelas
      SET status='recebida', data_recebimento=?, receita_id=?, valor=?,
-         valor_previsto=COALESCE(valor_previsto, ?), observacoes=?
+         valor_previsto=?, valor_original=?, observacoes=?
      WHERE id=? AND user_id=?`
-  ).bind(dataRec, receitaId, valorEfetivo, valorPrevisto,
+  ).bind(dataRec, receitaId, valorEfetivo, divisao ? divisao.previsto_recebida : valorPrevisto, valorOriginal,
          observacoes || parcela.observacoes || null, parcelaId, user.id).run()
+
+  let saldo: any = null
+  if (divisao) saldo = await criarSaldo(c.env.DB, user.id, parcela, parcelaId, divisao, dataSaldo!, dataRec)
 
   // Verificar se todas as parcelas foram recebidas
   const pendentes = await c.env.DB.prepare(
@@ -865,8 +886,74 @@ antecipacao.patch('/recebimentos/parcelas/:id/receber', requireAuth, async (c) =
     await c.env.DB.prepare('INSERT OR IGNORE INTO conquistas_usuario (user_id, conquista_codigo, visualizado) VALUES (?,?,0)').bind(user.id, 'recebimento_concluido').run()
   }
 
-  return c.json({ success: true, receita_id: receitaId, message: `Parcela ${parcela.numero_parcela} marcada como recebida!` })
+  return c.json({
+    success: true, receita_id: receitaId, saldo,
+    message: saldo
+      ? `Parcela ${parcela.numero_parcela}: ${brl(valorEfetivo)} recebidos. Os ${brl(saldo.valor)} restantes viraram uma nova parcela para ${saldo.data_prevista.split('-').reverse().join('/')}.`
+      : `Parcela ${parcela.numero_parcela} marcada como recebida!`,
+  })
 })
+
+// ── POST /api/recebimentos/parcelas/:id/parcial { valor_original, data_saldo? } ──
+// Para a parcela JÁ recebida a menos, antes de existir o campo de valor
+// original: informa quanto ela deveria ter trazido e o restante vira parcela.
+// A receita lançada não muda — o dinheiro que entrou continua o mesmo.
+antecipacao.post('/recebimentos/parcelas/:id/parcial', requireAuth, async (c) => {
+  const user = c.get('user')
+  const parcelaId = parseId(c.req.param('id'))
+  if (parcelaId === null) return c.json({ error: 'ID inválido.' }, 400)
+  const b = await c.req.json().catch(() => ({})) as any
+  const valorOriginal = parseValorPos(b.valor_original)
+  if (valorOriginal === null) return c.json({ error: 'Informe o valor original da parcela.' }, 400)
+
+  const parcela = await c.env.DB.prepare(
+    `SELECT p.*, r.descricao as rec_descricao FROM recebimentos_parcelas p
+       JOIN recebimentos_parcelados r ON r.id = p.recebimento_id
+      WHERE p.id=? AND p.user_id=?`
+  ).bind(parcelaId, user.id).first() as any
+  if (!parcela) return c.json({ error: 'Parcela não encontrada' }, 404)
+  if (parcela.status !== 'recebida') return c.json({ error: 'Esta parcela ainda não foi recebida — registre o recebimento informando o valor original.' }, 400)
+  const ja = await c.env.DB.prepare('SELECT id FROM recebimentos_parcelas WHERE saldo_de=? AND user_id=?').bind(parcelaId, user.id).first()
+  if (ja) return c.json({ error: 'Esta parcela já tem um saldo criado.' }, 409)
+
+  const pago = Number(parcela.valor)
+  const previsto = parcela.valor_previsto == null ? pago : Number(parcela.valor_previsto)
+  const divisao = dividirParcial({ previsto, original: valorOriginal, pago })
+  if (!divisao) return c.json({ error: `O valor original precisa ser maior que o recebido (${brl(pago)}).` }, 400)
+  if (b.data_saldo && !dataValida(b.data_saldo)) return c.json({ error: 'Data da parcela do saldo inválida.' }, 400)
+  const dataRec = String(parcela.data_recebimento || new Date().toISOString()).slice(0, 10)
+  const dataSaldo = b.data_saldo ? String(b.data_saldo).slice(0, 10) : proximoMes(parcela.data_prevista, dataRec)
+
+  if (b.simular) return c.json({ simular: true, recebida: { valor: pago, previsto_antes: previsto, previsto_depois: divisao.previsto_recebida },
+    saldo: { valor: divisao.restante, valor_previsto: divisao.previsto_saldo, data_prevista: dataSaldo } })
+
+  await c.env.DB.prepare('UPDATE recebimentos_parcelas SET valor_previsto=?, valor_original=? WHERE id=? AND user_id=?')
+    .bind(divisao.previsto_recebida, valorOriginal, parcelaId, user.id).run()
+  const saldo = await criarSaldo(c.env.DB, user.id, parcela, parcelaId, divisao, dataSaldo, dataRec)
+  // O contrato pode ter sido dado como concluído: com o saldo, ele volta a ter o que receber.
+  await c.env.DB.prepare(`UPDATE recebimentos_parcelados SET status='ativo' WHERE id=? AND user_id=? AND status='concluido'`)
+    .bind(parcela.recebimento_id, user.id).run()
+  return c.json({ success: true, saldo,
+    message: `Os ${brl(saldo.valor)} que faltaram da parcela ${parcela.numero_parcela} viraram uma nova parcela para ${saldo.data_prevista.split('-').reverse().join('/')}.` })
+})
+
+const brl = (v: number) => 'R$ ' + Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
+/** Um mês depois do vencimento da parcela (ou do recebimento, se a data dela não servir). */
+function proximoMes(dataPrevista: unknown, dataRec: string): string {
+  const base = /^\d{4}-\d{2}-\d{2}/.test(String(dataPrevista || '')) ? String(dataPrevista).slice(0, 10) : dataRec
+  return somarMeses(base, 1)
+}
+
+async function criarSaldo(db: D1Database, userId: number, parcela: any, parcelaId: number,
+                          d: { restante: number; previsto_saldo: number }, dataSaldo: string, dataRec: string) {
+  const obs = `Saldo da parcela ${parcela.numero_parcela} (recebimento parcial em ${dataRec.split('-').reverse().join('/')})`
+  const r = await db.prepare(
+    `INSERT INTO recebimentos_parcelas (recebimento_id, user_id, numero_parcela, valor, valor_previsto, data_prevista, status, observacoes, saldo_de)
+     VALUES (?, ?, ?, ?, ?, ?, 'pendente', ?, ?)`
+  ).bind(parcela.recebimento_id, userId, parcela.numero_parcela, d.restante, d.previsto_saldo, dataSaldo, obs, parcelaId).run()
+  return { id: Number(r.meta.last_row_id), numero_parcela: parcela.numero_parcela, valor: d.restante, valor_previsto: d.previsto_saldo, data_prevista: dataSaldo }
+}
 
 // ── DELETE /api/recebimentos/:id ──────────────────────────────────────────
 antecipacao.delete('/recebimentos/:id', requireAuth, async (c) => {

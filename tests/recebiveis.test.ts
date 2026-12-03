@@ -132,3 +132,50 @@ test('recebimento parcelado vira entrada mês a mês: próxima parcela, atrasada
   assert.equal(f.passadas.reduce((s, p) => s + p.correcao, 0).toFixed(2), '133.36')
   assert.equal(f.total_a_receber, Math.round(29 * 1147.33 * 100) / 100)
 })
+
+// ─── Recebimento parcial ─────────────────────────────────────────────────────
+import { dividirParcial } from '../src/lib/recebiveis'
+
+test('parcela 5: 536,02 de 1.193,72 — o restante vira parcela e o contrato não perde um centavo', () => {
+  const d = dividirParcial({ previsto: 1147.33, original: 1193.72, pago: 536.02 })!
+  assert.deepEqual(d, { restante: 657.7, previsto_recebida: 536.02, previsto_saldo: 611.31 })
+  // O mínimo contratual se divide sem sobra nem falta.
+  assert.equal(Math.round((d.previsto_recebida + d.previsto_saldo) * 100) / 100, 1147.33)
+  // Quando o saldo entrar inteiro, a correção do mês aparece nele: 1.193,72 − 1.147,33.
+  assert.equal(Math.round((d.restante - d.previsto_saldo) * 100) / 100, 46.39)
+
+  // O contrato inteiro, antes e depois do saldo entrar.
+  const base = restituicaoCooperativa([1147.33, 1147.33, 1160.00, 1221.63])
+  const antes = corrigir(CONTRATADO, [...base.slice(0, 4),
+    { numero_parcela: 5, valor: 536.02, valor_previsto: d.previsto_recebida, status: 'recebida' },
+    { numero_parcela: 5, valor: d.restante, valor_previsto: d.previsto_saldo, status: 'pendente' },
+    ...base.slice(5)])
+  assert.equal(antes.contratado, CONTRATADO)
+  assert.deepEqual(antes.abaixo_do_minimo, [], 'a parte recebida não pode parecer abaixo do mínimo')
+  const depois = corrigir(CONTRATADO, [...base.slice(0, 4),
+    { numero_parcela: 5, valor: 536.02, valor_previsto: d.previsto_recebida, status: 'recebida' },
+    { numero_parcela: 5, valor: 657.70, valor_previsto: d.previsto_saldo, status: 'recebida' },
+    ...base.slice(5)])
+  assert.equal(Math.round((depois.correcao - antes.correcao) * 100) / 100, 46.39)
+})
+
+test('parcial acima do mínimo: o saldo é só correção; pagou tudo: não há saldo', () => {
+  assert.deepEqual(dividirParcial({ previsto: 1147.33, original: 1193.72, pago: 1150 }),
+    { restante: 43.72, previsto_recebida: 1147.33, previsto_saldo: 0 })
+  assert.equal(dividirParcial({ previsto: 1147.33, original: 1193.72, pago: 1193.72 }), null)
+  assert.equal(dividirParcial({ previsto: 1147.33, original: 1193.72, pago: 1300 }), null)
+  assert.equal(dividirParcial({ previsto: 1147.33, original: 0, pago: 500 }), null)
+})
+
+test('saldo repete o número da parcela, mas o contrato continua tendo 34', () => {
+  const ps = restituicaoCooperativa([1147.33, 1147.33, 1160.00, 1221.63]).map((p: any, i: number) => ({
+    id: i + 1, numero_parcela: p.numero_parcela, valor: p.valor, valor_previsto: p.valor_previsto, status: p.status,
+    data_prevista: `2027-${String((i % 12) + 1).padStart(2, '0')}-15`,
+  }))
+  ps[4] = { ...ps[4], valor: 536.02, valor_previsto: 536.02, status: 'recebida' }
+  ps.push({ id: 99, numero_parcela: 5, valor: 657.70, valor_previsto: 611.31, status: 'pendente', data_prevista: '2027-06-15' } as any)
+  const f = fluxoRecebimento({ id: 1, descricao: 'R' }, ps as any, '2026-12-01')
+  assert.equal(f.total_parcelas, 34)
+  assert.equal(f.recebidas, 4, 'a parcela 5 só conta como recebida quando o saldo dela entrar')
+  assert.deepEqual(f.proxima, { numero: 5, data: '2027-06-15', valor: 657.7 })
+})

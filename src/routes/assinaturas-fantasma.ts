@@ -73,7 +73,9 @@ const EXCLUSION_PATTERNS = [
   /^aporte[:\s]/i,
   /investimento|aplicacao/i,
   /rendimento|juros\s+\w/i,
-  /cdb|lci|lca|cri|cra|tesouro\s+direto/i,
+  // Palavra inteira: sem o \b, "cri" dentro de "SUBSCRIPTION" escondia toda
+  // assinatura cobrada em inglês (CHATGPT SUBSCRIPTION, CLAUDE.AI SUBSCRIPTION).
+  /\b(cdb|lci|lca|cri|cra)\b|tesouro\s+direto/i,
   /poupanca|poupança/i,
   /luz\s+\d|agua\s+\d|gas\s+\d|condominio\s+\d/i,  // Contas com número (não assinatura)
   /taxi|uber\s+viagem|99\s+viagem|corrida/i,         // Corridas avulsas

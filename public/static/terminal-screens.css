@@ -2220,3 +2220,15 @@ span.fp-lanc__papel { color: var(--terminal-ink-soft); }
 .tl-horizonte { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: -4px 0 10px; font-size: 12px; color: var(--terminal-ink-soft); }
 .tl-horizonte .tl-lote { margin-left: auto; }
 .tl-atalhos { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* ── Recebimento parcial ── */
+.rp-linha.is-saldo .rp-num { border-style: dashed; }
+.rp-num i { display: block; font: 600 7.5px/1 var(--terminal-mono); text-transform: uppercase; letter-spacing: .04em; font-style: normal; margin-top: 2px; }
+.rp-num:has(i) { height: 36px; align-content: center; gap: 1px; }
+.rp-parcial { color: #f0a64a !important; }
+.rp-foi-parcial { display: block; padding: 4px 0 0; }
+.rx-saldo { margin-top: 12px; padding: 12px; border: 1px dashed var(--terminal-line); border-radius: 10px; display: flex; flex-direction: column; gap: 10px; }
+.rx-check { display: flex; gap: 9px; align-items: center; font-size: 13px; cursor: pointer; }
+.rx-check b { color: var(--terminal-primary); }
+.rx-resumo { margin: 12px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--terminal-ink-soft); }
+.rx-resumo b { color: var(--terminal-ink); }

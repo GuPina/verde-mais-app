@@ -29,6 +29,14 @@ async function api(metodo, rota, corpo, token) {
   return { status: r.status, body }
 }
 const lista = r => (Array.isArray(r) ? r : (r?.despesas || r?.data || []))
+// Os 4 meses fechados mais recentes (AAAA-MM). Séries de rastreio com meses
+// fixos ("jul a out de 2026") apodreciam: em dezembro a última ocorrência já
+// passava de 45 dias e o padrão deixava de ser "ativo" — o teste quebrava sem
+// o código ter mudado.
+const ULTIMOS4 = (() => {
+  const h = new Date(Date.now() - 3 * 3600_000)
+  return [4, 3, 2, 1].map(n => { const d = new Date(Date.UTC(h.getUTCFullYear(), h.getUTCMonth() - n, 1)); return d.toISOString().slice(0, 7) })
+})()
 const cent = v => Math.round((Number(v) || 0) * 100) / 100
 
 test('portaria: sem token e com token inválido, a porta fica fechada', async () => {
@@ -291,10 +299,10 @@ test('recorrências: ajuste em Despesas aparece na linha do tempo; regra vincula
   assert.ok(lt.proximas.length >= 1 && lt.proximas.every(m => m.estado === 'previsto' || m.estado === 'pendente'))
 
   // Rastreio: academia em 4 meses vira sugestão; o sofá em 12x, nunca.
-  for (const m of ['07', '08', '09', '10'])
-    await api('POST', 'despesas', { descricao: 'SMARTFIT ACADEMIA', categoria: 'saude', valor: 99.9, data: `2026-${m}-05`, status: 'pago' })
-  for (const m of ['07', '08', '09', '10'])
-    await api('POST', 'receitas', { descricao: 'SALARIO ACME LTDA', categoria: 'salario', valor: 6200, data: `2026-${m}-05` })
+  for (const m of ULTIMOS4)
+    await api('POST', 'despesas', { descricao: 'SMARTFIT ACADEMIA', categoria: 'saude', valor: 99.9, data: `${m}-05`, status: 'pago' })
+  for (const m of ULTIMOS4)
+    await api('POST', 'receitas', { descricao: 'SALARIO ACME LTDA', categoria: 'salario', valor: 6200, data: `${m}-05` })
 
   const rast = (await api('GET', 'recorrencias/rastrear')).body
   t.diagnostic(`novas: ${rast.despesa.novas.map(n => n.chave).join(', ')} | ${rast.receita.novas.map(n => n.chave).join(', ')}`)
@@ -329,8 +337,8 @@ test('recorrências: ajuste em Despesas aparece na linha do tempo; regra vincula
 })
 
 test('assinaturas fantasma: aumento de preço não vira duas assinaturas; parcela não é assinatura', async () => {
-  for (const [m, v] of [['07', 19.9], ['08', 19.9], ['09', 21.9], ['10', 21.9]])
-    await api('POST', 'despesas', { descricao: 'SPOTIFY BR', categoria: 'assinaturas', valor: v, data: `2026-${m}-12`, status: 'pago' })
+  for (const [m, v] of ULTIMOS4.map((k, i) => [k, i < 2 ? 19.9 : 21.9]))
+    await api('POST', 'despesas', { descricao: 'SPOTIFY BR', categoria: 'assinaturas', valor: v, data: `${m}-12`, status: 'pago' })
   const scan = await api('POST', 'assinaturas-fantasma/scan', { usar_ia: false })
   assert.equal(scan.status, 200, JSON.stringify(scan.body).slice(0, 300))
   const det = scan.body.detected || scan.body.assinaturas || []
@@ -433,11 +441,12 @@ test('recorrências: "Evolução de obra" confirmado em "Juros de obra" ensina o
 })
 
 test('assinaturas fantasma: ChatGPT e Claude saem com o nome de cada um, não "IA (ChatGPT/Claude)"', async () => {
-  for (const m of ['07', '08', '09', '10']) {
-    await api('POST', 'despesas', { descricao: 'CHATGPT SUBSCRIPTION', categoria: 'assinaturas', valor: 104.9, data: `2026-${m}-03`, status: 'pago' })
-    await api('POST', 'despesas', { descricao: 'CLAUDE.AI SUBSCRIPTION', categoria: 'assinaturas', valor: 110, data: `2026-${m}-08`, status: 'pago' })
+  for (const m of ULTIMOS4) {
+    await api('POST', 'despesas', { descricao: 'CHATGPT SUBSCRIPTION', categoria: 'assinaturas', valor: 104.9, data: `${m}-03`, status: 'pago' })
+    await api('POST', 'despesas', { descricao: 'CLAUDE.AI SUBSCRIPTION', categoria: 'assinaturas', valor: 110, data: `${m}-08`, status: 'pago' })
   }
-  const det = (await api('POST', 'assinaturas-fantasma/scan', { usar_ia: false })).body.detected || []
+  const scanBody = (await api('POST', 'assinaturas-fantasma/scan', { usar_ia: false })).body
+  const det = scanBody.detected || []
   const nomes = det.map(d => d.service_nome)
   assert.ok(nomes.includes('ChatGPT'), JSON.stringify(nomes))
   assert.ok(nomes.includes('Claude'), JSON.stringify(nomes))
@@ -661,4 +670,55 @@ test('recorrências: lançar o ano de 2027 inteiro de uma vez, sem duplicar e pa
   await api('PUT', `recorrencias/${id}`, { data_fim: '2028-03-31' })
   const fim = await api('POST', `recorrencias/${id}/preencher-lote`, { de: '2028-01', ate: '2028-12' })
   assert.deepEqual(fim.body.criados.map(c => c.mes), ['2028-01', '2028-02', '2028-03'])
+})
+
+test('recebimento parcial: o restante vira parcela; e a parcela antiga recebida a menos ganha o saldo depois', async () => {
+  const rec = await api('POST', 'antecipacao/recebimentos', {
+    descricao: 'Restituição Parcial E2E', valor_total: 11473.3, numero_parcelas: 10, valor_parcela: 1147.33,
+    data_inicio: '2026-07-15', tipo: 'contrato',
+  })
+  assert.ok(rec.status < 300, JSON.stringify(rec.body))
+  const id = rec.body.id
+  let ps = (await api('GET', `antecipacao/recebimentos/${id}/parcelas`)).body.parcelas
+
+  // Hoje: valor original 1.193,72, entraram 536,02.
+  const r1 = await api('PATCH', `antecipacao/recebimentos/parcelas/${ps[0].id}/receber`, {
+    valor_real: 536.02, valor_original: 1193.72, data_recebimento: '2026-07-15', data_saldo: '2026-08-20',
+  })
+  assert.equal(r1.status, 200, JSON.stringify(r1.body))
+  assert.deepEqual(
+    { valor: r1.body.saldo.valor, previsto: r1.body.saldo.valor_previsto, data: r1.body.saldo.data_prevista, n: r1.body.saldo.numero_parcela },
+    { valor: 657.7, previsto: 611.31, data: '2026-08-20', n: 1 })
+  let d = (await api('GET', `antecipacao/recebimentos/${id}/parcelas`)).body
+  assert.equal(d.parcelas.length, 11)
+  assert.equal(d.correcao.contratado, 11473.3, 'o contratado mudou')
+  assert.deepEqual(d.correcao.abaixo_do_minimo, [])
+  const saldo = d.parcelas.find(p => p.saldo_de === ps[0].id)
+  assert.equal(d.parcelas[1].id, saldo.id, 'o saldo não ficou logo depois da parcela dele')
+  // O saldo entra com a correção do mês.
+  await api('PATCH', `antecipacao/recebimentos/parcelas/${saldo.id}/receber`, { valor_real: 657.7, data_recebimento: '2026-08-20' })
+  d = (await api('GET', `antecipacao/recebimentos/${id}/parcelas`)).body
+  assert.equal(d.correcao.correcao, 46.39)
+
+  // O caso que já aconteceu: parcela 2 registrada a menos, sem valor original.
+  ps = d.parcelas.filter(p => p.numero_parcela === 2)
+  await api('PATCH', `antecipacao/recebimentos/parcelas/${ps[0].id}/receber`, { valor_real: 536.02, data_recebimento: '2026-08-15' })
+  const sim = await api('POST', `antecipacao/recebimentos/parcelas/${ps[0].id}/parcial`, { valor_original: 1193.72, simular: true })
+  assert.equal(sim.body.saldo.valor, 657.7)
+  assert.equal(sim.body.saldo.data_prevista, '2026-09-15')
+  assert.equal((await api('GET', `antecipacao/recebimentos/${id}/parcelas`)).body.parcelas.length, 11, 'simular gravou')
+  const fx = await api('POST', `antecipacao/recebimentos/parcelas/${ps[0].id}/parcial`, { valor_original: 1193.72 })
+  assert.equal(fx.status, 200, JSON.stringify(fx.body))
+  assert.equal((await api('POST', `antecipacao/recebimentos/parcelas/${ps[0].id}/parcial`, { valor_original: 1193.72 })).status, 409)
+  assert.equal((await api('POST', `antecipacao/recebimentos/parcelas/${ps[1]?.id || 0}/parcial`, { valor_original: 10 })).status >= 400, true)
+  d = (await api('GET', `antecipacao/recebimentos/${id}/parcelas`)).body
+  assert.equal(d.parcelas.length, 12)
+  assert.equal(d.correcao.contratado, 11473.3)
+  assert.deepEqual(d.correcao.abaixo_do_minimo, [], 'a parcela corrigida ainda aparece abaixo do mínimo')
+  // A receita lançada não muda: continua 536,02.
+  const rcs = lista((await api('GET', 'receitas?mes=8&ano=2026&limit=200')).body.receitas ?? (await api('GET', 'receitas?mes=8&ano=2026&limit=200')).body)
+  assert.ok(rcs.some(r => /Parcial E2E — Parcela 2/.test(r.descricao) && Number(r.valor) === 536.02), JSON.stringify(rcs.map(r => [r.descricao, r.valor]).slice(0, 8)))
+  // Nas Recorrências o contrato continua com 10 parcelas.
+  const f = (await api('GET', 'recorrencias')).body.recebimentos.find(x => x.id === id)
+  assert.equal(f.total_parcelas, 10)
 })

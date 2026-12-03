@@ -133,6 +133,35 @@ export function somar(cs: Correcao[]): Correcao {
   return z
 }
 
+// ─── Recebimento parcial ─────────────────────────────────────────────────────
+//
+// A parcela deveria trazer `original` (o mínimo + a correção do mês) e entrou
+// só `pago`. O que falta vira uma parcela nova. A conta que importa é não
+// estragar o contrato:
+//
+//   • o PREVISTO (mínimo contratual) se divide entre as duas partes, e a soma
+//     continua a mesma — o "contratado" do contrato não muda;
+//   • a parte recebida fica com previsto = o que entrou (até o mínimo), então
+//     não aparece como "recebida abaixo do mínimo" nem como correção falsa;
+//   • o saldo leva o resto do mínimo como previsto e o resto do original como
+//     valor — quando ele entrar, a correção do mês aparece inteira nele.
+//
+// Caso real (parcela 5): mínimo 1.147,33 · original 1.193,72 · pago 536,02
+//   recebida → valor 536,02, previsto 536,02  (correção 0)
+//   saldo    → valor 657,70, previsto 611,31  (correção 46,39 ao receber)
+//   46,39 = 1.193,72 − 1.147,33: a correção do mês, sem perder um centavo.
+
+export interface Divisao { restante: number; previsto_recebida: number; previsto_saldo: number }
+
+export function dividirParcial(o: { previsto: number; original: number; pago: number }): Divisao | null {
+  const previsto = cent(o.previsto), original = cent(o.original), pago = cent(o.pago)
+  if (!(pago > 0) || !(original > 0)) return null
+  const restante = cent(original - pago)
+  if (restante < 0.01) return null
+  const previsto_recebida = cent(Math.min(pago, previsto))
+  return { restante, previsto_recebida, previsto_saldo: cent(Math.max(0, previsto - previsto_recebida)) }
+}
+
 // ─── O recebimento parcelado visto como entrada que se repete ────────────────
 //
 // Na tela de Recorrências, um contrato com 34 parcelas mensais é uma entrada
@@ -179,16 +208,20 @@ export function fluxoRecebimento(
   const vivas = parcelas.filter(p => p.status !== 'cancelada')
   const recebidas = vivas.filter(p => p.status === 'recebida')
     .sort((a, b) => ymd(b.data_recebimento || b.data_prevista).localeCompare(ymd(a.data_recebimento || a.data_prevista)))
-  const pend = vivas.filter(p => p.status !== 'recebida').sort((a, b) => a.numero_parcela - b.numero_parcela)
+  const pend = vivas.filter(p => p.status !== 'recebida').sort((a, b) => a.numero_parcela - b.numero_parcela || a.id - b.id)
   const por_mes: Record<string, number> = {}
   for (const p of pend) {
     const k = ymd(p.data_prevista).slice(0, 7)
     por_mes[k] = cent((por_mes[k] || 0) + Number(p.valor))
   }
   const prox = pend[0]
+  // Um saldo de recebimento parcial repete o número da parcela: o contrato
+  // continua tendo 34, e a parcela 5 só conta como recebida quando o saldo dela entrar.
+  const numeros = new Set(vivas.map(p => p.numero_parcela))
+  const comPendencia = new Set(pend.map(p => p.numero_parcela))
   return {
     id: rec.id, descricao: rec.descricao, pagador: rec.pagador ?? null,
-    total_parcelas: vivas.length, recebidas: recebidas.length, pendentes: pend.length,
+    total_parcelas: numeros.size, recebidas: [...numeros].filter(n => !comPendencia.has(n)).length, pendentes: pend.length,
     em_atraso: pend.filter(p => ymd(p.data_prevista) < hoje).length,
     proxima: prox ? { numero: prox.numero_parcela, data: ymd(prox.data_prevista), valor: cent(prox.valor) } : null,
     ultima_data: pend.length ? ymd(pend[pend.length - 1].data_prevista) : null,
