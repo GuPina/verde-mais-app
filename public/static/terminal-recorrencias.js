@@ -144,7 +144,7 @@
           ${!inativa ? `<button class="td-button td-button--primary" onclick='VMTerminalRecorrencias.lancar(${j})'><i class="fas fa-bolt"></i> Lançar mês</button>` : ''}
           <button class="td-button" title="${inativa ? 'Ativar' : 'Pausar'}" onclick="VMTerminalRecorrencias.toggle(${Number(r.id)}, ${r.ativa ? 1 : 0})"><i class="fas fa-${inativa ? 'play' : 'pause'}"></i></button>
           <button class="td-button" title="Editar" onclick='VMTerminalRecorrencias.editar(${j})'><i class="fas fa-pen"></i></button>
-          <button class="td-button" title="Excluir" onclick="VMTerminalRecorrencias.deletar(${Number(r.id)}, '${esc(r.descricao)}')"><i class="fas fa-trash"></i></button>
+          <button class="td-button" title="Excluir" onclick="VMTerminalRecorrencias.deletar(${Number(r.id)}, ${vmJs(r.descricao)})"><i class="fas fa-trash"></i></button>
         </div>
       </article>`
     },
@@ -703,7 +703,7 @@
       if (!r?.success) return vm.toast(r?.error || 'Não foi possível lançar.', 'error')
       const jaTinha = (r.pulados || []).filter(p => /já tem/.test(p.motivo)).length
       const parou = (r.pulados || []).find(p => !/já tem/.test(p.motivo))
-      vm.toast(`${r.criados.length} ${r.criados.length === 1 ? 'mês lançado' : 'meses lançados'}${jaTinha ? ` · ${jaTinha} já tinham lançamento` : ''}${parou ? ` · parou em ${parou.mes}: ${parou.motivo}` : ''}.`, 'success')
+      vm.toast(`${r.criados.length} ${r.criados.length === 1 ? 'mês lançado' : 'meses lançados'}${jaTinha ? ` · ${jaTinha} já tinham lançamento` : ''}${parou ? ` · parou em ${esc(parou.mes)}: ${esc(parou.motivo)}` : ''}.`, 'success')
       // Mostra até o último mês lançado.
       const ult = r.criados[r.criados.length - 1]?.mes
       if (ult) {
@@ -826,7 +826,7 @@
       if (!body.descricao) return vm.toast('Dê um nome à nova recorrência.', 'error')
       const r = await vm.api('POST', `recorrencias/${id}/dividir`, body).catch(e => ({ error: e.response?.data?.error }))
       if (!r?.success) return vm.toast(r?.error || 'Não foi possível dividir.', 'error')
-      vm.toast(`“${body.descricao}” criada com ${r.movidos} lançamento(s).`, 'success')
+      vm.toast(`“${esc(body.descricao)}” criada com ${r.movidos} lançamento(s).`, 'success')
       this._recarregarFundo()
       this.verLinha(r.id)
     },

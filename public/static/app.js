@@ -1,6 +1,19 @@
 // VerdeMais - Frontend SPA Engine
 // ==========================================
 
+// Escape de texto do usuário antes de entrar em HTML. Descrição, categoria e
+// nome vêm também de extrato importado — texto escrito por terceiros.
+//   vmEsc(x) → para conteúdo e atributo ("...")
+//   vmJs(x)  → para argumento de string dentro de onclick="fn(...)"
+function vmEsc(v) {
+  return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+}
+function vmJs(v) {
+  return vmEsc(JSON.stringify(String(v ?? '')).replace(/</g, '\\u003c'))
+}
+window.vmEsc = vmEsc
+window.vmJs = vmJs
+
 const VM = {
   token: null,
   user: null,
@@ -75,7 +88,7 @@ const VM = {
     this.showModal(`
       <div style="text-align:center;padding:8px 0;">
         <div style="font-size:2.5rem;margin-bottom:12px;">🔒</div>
-        <h3 style="font-size:1.2rem;font-weight:700;margin-bottom:8px;">${info.titulo}</h3>
+        <h3 style="font-size:1.2rem;font-weight:700;margin-bottom:8px;">${vmEsc(info.titulo)}</h3>
         <p style="color:var(--terminal-ink-soft);margin-bottom:20px;font-size:0.9rem;line-height:1.5;">${info.desc}</p>
         <div style="background:rgba(47,191,113,0.08);border:1px solid rgba(47,191,113,0.2);border-radius:12px;padding:16px;margin-bottom:20px;">
           <div style="font-size:0.8rem;color:#2FBF71;font-weight:600;margin-bottom:4px;">Disponível no plano</div>
@@ -91,6 +104,15 @@ const VM = {
   },
 
   init() {
+    // A sessão agora vive num cookie HttpOnly que o JavaScript não lê; no
+    // localStorage fica só o marcador 'cookie'. Quem entrou antes desta versão
+    // ainda tem o token de verdade aqui: ele vai no cabeçalho na primeira
+    // chamada (o servidor devolve o cookie) e sai do localStorage.
+    const salvo = localStorage.getItem('vm_token')
+    if (salvo && salvo !== 'cookie') {
+      this._tokenLegado = salvo
+      localStorage.setItem('vm_token', 'cookie')
+    }
     this.token = localStorage.getItem('vm_token')
     const userStr = localStorage.getItem('vm_user')
     if (userStr) this.user = JSON.parse(userStr)
@@ -274,8 +296,9 @@ const VM = {
       method,
       url: `/api/${endpoint}`,
       data,
-      headers: this.token ? { Authorization: `Bearer ${this.token}` } : {}
+      headers: this._tokenLegado ? { Authorization: `Bearer ${this._tokenLegado}`, 'X-VM-Cliente': 'web' } : {}
     }).then(r => {
+      this._tokenLegado = null
       if (method === 'GET' && CACHE_ENDPOINTS[endpoint]) {
         this[cacheKey] = { data: r.data, ts: Date.now() }
       }
@@ -467,7 +490,7 @@ const VM = {
       <header class="rp-cab"><div><h3>Juros de parcelamento</h3>
         <p>Compras parceladas com valor à vista informado. O valor das parcelas não muda — só fica visível quanto delas é custo do crédito.</p></div></header>
       <ul class="rp-lista">${d.compras.map(c => `<li class="rp-linha"><span class="rp-corpo">
-          <strong>${String(c.descricao).replace(/</g, '&lt;')}</strong>
+          <strong>${vmEsc(String(c.descricao).replace(/</g, '&lt;'))}</strong>
           <small>${c.parcelas > 1 ? `${c.parcelas}x · à vista ${this.formatMoney(c.a_vista)} · parcelado ${this.formatMoney(c.total)}` : `1x no cartão · sem juros ${this.formatMoney(c.a_vista)} · pago ${this.formatMoney(c.total)}`} · <b>${this.formatMoney(c.juros)} de juros</b>${c.juros_pagos && c.parcelas > 1 ? ` (${this.formatMoney(c.juros_pagos)} já pagos)` : ''}</small>
         </span></li>`).join('')}</ul>
       <footer class="rp-resumo"><div><span>Juros em ${d.ano}</span><strong>${this.formatMoney(d.juros_ano)}</strong></div>
@@ -545,12 +568,12 @@ const VM = {
       const novoGasto = gastoAtual + valor
       const perc = Math.round(novoGasto / orc.limite * 100)
       if (perc >= 100) {
-        alertaEl.innerHTML = `⛔ <strong>Limite estourado!</strong> Você terá R$ ${this.formatMoney(novoGasto)} em <em>${cat}</em> (limite: R$ ${this.formatMoney(orc.limite)} — <strong>${perc}%</strong>).`
+        alertaEl.innerHTML = `⛔ <strong>Limite estourado!</strong> Você terá R$ ${this.formatMoney(novoGasto)} em <em>${vmEsc(cat)}</em> (limite: R$ ${this.formatMoney(orc.limite)} — <strong>${perc}%</strong>).`
         alertaEl.style.background = 'rgba(255,107,107,0.12)'
         alertaEl.style.borderColor = 'rgba(255,107,107,0.5)'
         alertaEl.style.display = 'block'
       } else if (perc >= 80) {
-        alertaEl.innerHTML = `⚠️ <strong>Atenção:</strong> com esta despesa você usará <strong>${perc}%</strong> do orçamento de <em>${cat}</em> (R$ ${this.formatMoney(novoGasto)} / R$ ${this.formatMoney(orc.limite)}).`
+        alertaEl.innerHTML = `⚠️ <strong>Atenção:</strong> com esta despesa você usará <strong>${perc}%</strong> do orçamento de <em>${vmEsc(cat)}</em> (R$ ${this.formatMoney(novoGasto)} / R$ ${this.formatMoney(orc.limite)}).`
         alertaEl.style.background = 'rgba(255,196,0,0.10)'
         alertaEl.style.borderColor = 'rgba(255,196,0,0.4)'
         alertaEl.style.display = 'block'
@@ -701,7 +724,7 @@ const VM = {
           email: document.getElementById('login-email').value,
           senha: document.getElementById('login-senha').value
         })
-        localStorage.setItem('vm_token', res.data.token)
+        localStorage.setItem('vm_token', 'cookie')
         localStorage.setItem('vm_user', JSON.stringify(res.data.user))
         localStorage.setItem('vm_login_at', Date.now().toString())
         window.location.href = '/app'
@@ -751,7 +774,7 @@ const VM = {
                 <div style="width:40px;height:40px;background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.2);border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:1.1rem;flex-shrink:0;">${icon}</div>
                 <div>
                   <div style="font-weight:600;color:#F8FAFC;font-size:0.9rem;">${title}</div>
-                  <div style="color:#64748B;font-size:0.8rem;margin-top:2px;">${desc}</div>
+                  <div style="color:#64748B;font-size:0.8rem;margin-top:2px;">${vmEsc(desc)}</div>
                 </div>
               </div>
             `).join('')}
@@ -968,9 +991,9 @@ const VM = {
       barsEl.innerHTML = Array(4).fill(0).map((_, i) => `
         <div style="flex:1;height:4px;border-radius:2px;background:${i < score ? lvl.color : 'rgba(255,255,255,0.08)'};transition:all 0.3s;"></div>
       `).join('')
-      labelEl.innerHTML = `<span style="color:${lvl.color};font-weight:600;">${lvl.label}</span>`
+      labelEl.innerHTML = `<span style="color:${lvl.color};font-weight:600;">${vmEsc(lvl.label)}</span>`
       critEl.innerHTML = checks.map(c => `
-        <span style="color:${c.ok ? '#10B981' : '#334155'};transition:color 0.2s;">${c.ok ? '✓' : '·'} ${c.label}</span>
+        <span style="color:${c.ok ? '#10B981' : '#334155'};transition:color 0.2s;">${c.ok ? '✓' : '·'} ${vmEsc(c.label)}</span>
       `).join('')
 
       e.target.dataset.score = score
@@ -1011,7 +1034,7 @@ const VM = {
 
       try {
         const res = await axios.post('/api/auth/register', { nome, email, senha })
-        localStorage.setItem('vm_token', res.data.token)
+        localStorage.setItem('vm_token', 'cookie')
         localStorage.setItem('vm_user', JSON.stringify(res.data.user))
         // Guardar apenas o e-mail. O código vai por e-mail e nunca trafega
         // na resposta da API — nada de OTP no localStorage.
@@ -1244,9 +1267,9 @@ const VM = {
       const res = await axios.post('/api/auth/verify-otp', { email, code })
       // Atualizar token e user
       if (res.data.token) {
-        localStorage.setItem('vm_token', res.data.token)
+        localStorage.setItem('vm_token', 'cookie')
         localStorage.setItem('vm_login_at', Date.now().toString())
-        this.token = res.data.token
+        this.token = 'cookie'
       }
       if (res.data.user) {
         localStorage.setItem('vm_user', JSON.stringify(res.data.user))
@@ -1824,7 +1847,7 @@ const VM = {
       if (!sel) return
       const lista = r.cartoes || r || []
       sel.innerHTML = lista.length
-        ? lista.map(c => `<option value="${c.id}">${c.nome}</option>`).join('')
+        ? lista.map(c => `<option value="${c.id}">${vmEsc(c.nome)}</option>`).join('')
         : '<option value="">Nenhum cartão cadastrado</option>'
     }).catch(() => {
       const sel = document.getElementById('lr-cartao')
@@ -1980,7 +2003,7 @@ const VM = {
     const el = document.getElementById('chat-sugestoes')
     if (!el || !sugestoes?.length) return
     el.innerHTML = sugestoes.map(s =>
-      `<button onclick="VM.chatEnviar('${s.replace(/'/g, "\\'")}')" class="chat-sugestao-btn">${s}</button>`
+      `<button onclick="VM.chatEnviar(${vmJs(s)})" class="chat-sugestao-btn">${vmEsc(s)}</button>`
     ).join('')
   },
 
@@ -2073,8 +2096,8 @@ const VM = {
         <div class="vm-conq__glow"></div>
         <div class="vm-conq__ico">${c.icone || '🏆'}</div>
         <span class="td-eyebrow vm-conq__eyebrow">Nova conquista</span>
-        <h2>${c.titulo || ''}</h2>
-        <p>${c.descricao || ''}</p>
+        <h2>${vmEsc(c.titulo || '')}</h2>
+        <p>${vmEsc(c.descricao || '')}</p>
         <div class="vm-conq__meta">
           <span class="ds-pill ds-pill--ok">+${c.pontos || 10} pontos</span>
           <span class="ds-pill" style="color:${rar.cor};border-color:${rar.cor}55">${rar.rot}</span>
@@ -2334,7 +2357,7 @@ const VM = {
         <div style="background:linear-gradient(135deg,rgba(47,191,113,0.12),rgba(16,185,129,0.06));border:1px solid rgba(47,191,113,0.25);border-radius:16px;padding:24px;margin-bottom:24px;display:flex;align-items:center;gap:20px;flex-wrap:wrap;">
           <div style="font-size:2.8rem;flex-shrink:0;">👋</div>
           <div style="flex:1;min-width:220px;">
-            <div style="font-size:1.1rem;font-weight:800;color:#f1f5f9;margin-bottom:4px;">Bem-vindo ao VerdeMais, ${this.user?.nome?.split(' ')[0] || 'usuário'}!</div>
+            <div style="font-size:1.1rem;font-weight:800;color:#f1f5f9;margin-bottom:4px;">Bem-vindo ao VerdeMais, ${vmEsc(this.user?.nome?.split(' ')[0] || 'usuário')}!</div>
             <div style="font-size:0.82rem;color:#94A3B8;line-height:1.5;margin-bottom:14px;">Seu dashboard está vazio. Comece adicionando seus dados financeiros para ter uma visão completa da sua saúde financeira.</div>
             <div style="display:flex;gap:10px;flex-wrap:wrap;">
               <button onclick="VM.navigate('receitas')" class="button-premium button-premium--sm" style="background:rgba(47,191,113,0.15);border-color:rgba(47,191,113,0.4);color:#2FBF71;">
@@ -2573,7 +2596,7 @@ const VM = {
               </div>
               <div style="flex:1;">
                 <div style="display:flex;justify-content:space-between;align-items:flex-end;">
-                  <span style="font-size:1rem;font-weight:800;color:${topTag.cor};">${topTag.nome}</span>
+                  <span style="font-size:1rem;font-weight:800;color:${topTag.cor};">${vmEsc(topTag.nome)}</span>
                   <span style="font-size:1.05rem;font-weight:800;color:#f1f5f9;">${this.formatMoney(topTag.total)}</span>
                 </div>
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-top:4px;">
@@ -2595,7 +2618,7 @@ const VM = {
                 <div style="width:10px;height:10px;border-radius:50%;background:${t.cor};flex-shrink:0;box-shadow:0 0 5px ${t.cor}60;"></div>
                 <div style="flex:1;min-width:0;">
                   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:3px;">
-                    <span style="font-size:0.83rem;font-weight:700;color:${t.cor};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${t.nome}</span>
+                    <span style="font-size:0.83rem;font-weight:700;color:${t.cor};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${vmEsc(t.nome)}</span>
                     <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
                       <span style="font-size:0.68rem;color:var(--terminal-ink-soft);">${t.qtd}x</span>
                       <span style="font-size:0.85rem;font-weight:700;color:#e2e8f0;">${this.formatMoney(t.total)}</span>
@@ -2674,7 +2697,7 @@ const VM = {
                   ${items.map(f => `
                     <div style="display:flex;align-items:flex-start;gap:7px;padding:4px 0;border-bottom:1px solid rgba(255,255,255,0.04);">
                       <div style="flex:1;text-align:left;">
-                        <div style="font-size:0.72rem;color:${cor};line-height:1.4;">${f.descricao}</div>
+                        <div style="font-size:0.72rem;color:${cor};line-height:1.4;">${vmEsc(f.descricao)}</div>
                       </div>
                       <span style="font-size:0.7rem;font-weight:800;color:${f.pontos > 0 ? '#2FBF71' : f.pontos < 0 ? '#ff6b6b' : '#7A8B80'};flex-shrink:0;min-width:32px;text-align:right;">${f.pontos > 0 ? '+' : ''}${f.pontos !== 0 ? f.pontos : '—'}</span>
                     </div>
@@ -2708,9 +2731,9 @@ const VM = {
                 ${(() => {
                   const colors = ['#2FBF71','#ff6b6b','#ffc400','#a29bfe','#74b9ff','#fd79a8','#ff8c42','#4ecdc4']
                   return categorias_despesas.map((c, i) => `
-                    <div onclick="VM.navigate('despesas')" title="Ver despesas de '${c.categoria}'" style="cursor:pointer;display:flex;align-items:center;gap:5px;padding:3px 10px;border-radius:12px;background:${colors[i%colors.length]}18;border:1px solid ${colors[i%colors.length]}44;">
+                    <div onclick="VM.navigate('despesas')" title="Ver despesas de ${vmJs(c.categoria)}" style="cursor:pointer;display:flex;align-items:center;gap:5px;padding:3px 10px;border-radius:12px;background:${colors[i%colors.length]}18;border:1px solid ${colors[i%colors.length]}44;">
                       <span style="width:7px;height:7px;border-radius:50%;background:${colors[i%colors.length]};flex-shrink:0;"></span>
-                      <span style="font-size:0.7rem;color:#aaa;">${c.categoria}</span>
+                      <span style="font-size:0.7rem;color:#aaa;">${vmEsc(c.categoria)}</span>
                       <span style="font-size:0.7rem;font-weight:600;color:#ccc;">${this.formatMoney(c.total)}</span>
                     </div>
                   `).join('')
@@ -2736,9 +2759,9 @@ const VM = {
                       ${t.tipo === 'receita' ? '📥' : (t.status === 'pendente' ? '⏳' : '📤')}
                     </div>
                     <div style="flex:1;min-width:0;">
-                      <div style="font-size:0.82rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${t.descricao}</div>
+                      <div style="font-size:0.82rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${vmEsc(t.descricao)}</div>
                       <div style="font-size:0.68rem;color:var(--terminal-ink-soft);display:flex;align-items:center;gap:4px;">
-                        <span>${t.categoria}</span>
+                        <span>${vmEsc(t.categoria)}</span>
                         <span style="color:var(--terminal-line);">•</span>
                         <span>${this.formatDate(t.data)}</span>
                         ${t.status === 'pendente' ? `<span style="color:#ffc400;font-size:0.65rem;">● pendente</span>` : ''}
@@ -2770,7 +2793,7 @@ const VM = {
                     ${urgente ? '🚨' : '⏰'}
                   </div>
                   <div style="flex:1;min-width:140px;">
-                    <div style="font-size:0.85rem;font-weight:600;">${v.descricao}</div>
+                    <div style="font-size:0.85rem;font-weight:600;">${vmEsc(v.descricao)}</div>
                     <div style="font-size:0.72rem;color:var(--terminal-ink-soft);display:flex;gap:8px;flex-wrap:wrap;margin-top:2px;">
                       <span>Vence: ${this.formatDate(v.vencimento)}</span>
                       <span style="color:${urgente ? '#ff6b6b' : '#ffc400'};font-weight:600;">${diasRestantes === 0 ? 'Hoje!' : diasRestantes === 1 ? 'Amanhã!' : `em ${diasRestantes} dias`}</span>
@@ -2778,7 +2801,7 @@ const VM = {
                   </div>
                   <div style="display:flex;align-items:center;gap:10px;flex-shrink:0;">
                     <span style="font-size:0.95rem;font-weight:700;color:#ffc400;">${this.formatMoney(v.valor)}</span>
-                    <button onclick="VM._pagarVencimento(${v.id}, '${v.descricao}', event)" style="background:rgba(47,191,113,0.15);border:1px solid rgba(47,191,113,0.4);color:#2FBF71;border-radius:8px;padding:5px 12px;cursor:pointer;font-size:0.75rem;font-weight:600;white-space:nowrap;transition:all 0.2s;" onmouseover="this.style.background='rgba(47,191,113,0.25)'" onmouseout="this.style.background='rgba(47,191,113,0.15)'">
+                    <button onclick="VM._pagarVencimento(${v.id}, ${vmJs(v.descricao)}, event)" style="background:rgba(47,191,113,0.15);border:1px solid rgba(47,191,113,0.4);color:#2FBF71;border-radius:8px;padding:5px 12px;cursor:pointer;font-size:0.75rem;font-weight:600;white-space:nowrap;transition:all 0.2s;" onmouseover="this.style.background='rgba(47,191,113,0.25)'" onmouseout="this.style.background='rgba(47,191,113,0.15)'">
                       ✓ Pagar
                     </button>
                   </div>
@@ -2807,8 +2830,8 @@ const VM = {
                   <i class="fas ${icon}"></i>
                 </div>
                 <div style="flex:1;min-width:160px;">
-                  <div style="font-size:0.84rem;font-weight:600;color:#f1f5f9;margin-bottom:2px;">${acao.titulo}</div>
-                  <div style="font-size:0.72rem;color:#94A3B8;line-height:1.4;">${acao.descricao}</div>
+                  <div style="font-size:0.84rem;font-weight:600;color:#f1f5f9;margin-bottom:2px;">${vmEsc(acao.titulo)}</div>
+                  <div style="font-size:0.72rem;color:#94A3B8;line-height:1.4;">${vmEsc(acao.descricao)}</div>
                   ${acao.valor ? `<div style="font-size:0.75rem;color:#74b9ff;font-weight:700;margin-top:3px;">${this.formatMoney(acao.valor)}</div>` : ''}
                 </div>
                 <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
@@ -2857,7 +2880,7 @@ const VM = {
             ${obrigacoes_temporais.ativas.slice(0,3).map(o => `
               <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 12px;background:rgba(255,107,107,0.05);border-radius:9px;margin-bottom:6px;gap:8px;flex-wrap:wrap;">
                 <div style="flex:1;min-width:120px;">
-                  <div style="font-size:0.8rem;font-weight:600;">${o.descricao}</div>
+                  <div style="font-size:0.8rem;font-weight:600;">${vmEsc(o.descricao)}</div>
                   <div style="font-size:0.68rem;color:#64748B;">${o.tipo} · ${o.taxa_juros_anual ? (o.taxa_juros_anual*100).toFixed(1)+'% a.a.' : ''}</div>
                 </div>
                 <div style="text-align:right;flex-shrink:0;">
@@ -2874,7 +2897,7 @@ const VM = {
             ${obrigacoes_temporais.futuras.slice(0,2).map(o => `
               <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 12px;background:rgba(116,185,255,0.05);border-radius:9px;margin-bottom:6px;gap:8px;flex-wrap:wrap;">
                 <div style="flex:1;min-width:120px;">
-                  <div style="font-size:0.8rem;font-weight:600;">${o.descricao}</div>
+                  <div style="font-size:0.8rem;font-weight:600;">${vmEsc(o.descricao)}</div>
                   <div style="font-size:0.68rem;color:#64748B;">Inicia em ${o.data_inicio}${o.meses_para_inicio ? ' · em '+o.meses_para_inicio+' meses' : ''}</div>
                 </div>
                 <div style="text-align:right;flex-shrink:0;">
@@ -3013,7 +3036,7 @@ const VM = {
               legend: { display: false },
               tooltip: {
                 callbacks: {
-                  label: (ctx) => `${ctx.dataset.label}: R$ ${Number(ctx.parsed.y).toLocaleString('pt-BR', {minimumFractionDigits:2})}`
+                  label: (ctx) => `${vmEsc(ctx.dataset.label)}: R$ ${Number(ctx.parsed.y).toLocaleString('pt-BR', {minimumFractionDigits:2})}`
                 }
               }
             },
@@ -3044,7 +3067,7 @@ const VM = {
                 legend: { display: false },
                 tooltip: {
                   callbacks: {
-                    label: (ctx) => `${ctx.label}: R$ ${Number(ctx.parsed).toLocaleString('pt-BR', {minimumFractionDigits:2})}`
+                    label: (ctx) => `${vmEsc(ctx.label)}: R$ ${Number(ctx.parsed).toLocaleString('pt-BR', {minimumFractionDigits:2})}`
                   }
                 }
               },
@@ -3063,7 +3086,7 @@ const VM = {
       if (!VM._pagarVencimento) {
         VM._pagarVencimento = async (id, descricao, evt) => {
           evt.stopPropagation()
-          const ok = await VM.vmConfirm(`Marcar "${descricao}" como pago?`, { titulo: 'Confirmar pagamento', textoBotao: 'Confirmar', corBotao: '#3DDC84', icone: '✓' })
+          const ok = await VM.vmConfirm(`Marcar "${vmEsc(descricao)}" como pago?`, { titulo: 'Confirmar pagamento', textoBotao: 'Confirmar', corBotao: '#3DDC84', icone: '✓' })
           if (!ok) return
           try {
             await VM.api('PATCH', `despesas/${id}`, { status: 'pago', data: new Date().toISOString().split('T')[0] })
@@ -3138,11 +3161,11 @@ const VM = {
               return `
                 <div style="display:flex;align-items:center;gap:14px;padding:12px;background:rgba(255,255,255,0.02);border-radius:10px;cursor:pointer;" onclick="VM.navigate('cartoes')">
                   <div style="width:38px;height:38px;background:${c.cor||'#2FBF71'}22;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:1.1rem;flex-shrink:0;">
-                    ${bandeiras[c.bandeira] || '💳'}
+                    ${vmEsc(bandeiras[c.bandeira] || '💳')}
                   </div>
                   <div style="flex:1;min-width:0;">
                     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
-                      <div style="font-size:0.85rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${c.nome}</div>
+                      <div style="font-size:0.85rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${vmEsc(c.nome)}</div>
                       <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;margin-left:8px;">
                         <span style="font-size:0.78rem;color:#ff6b6b;">${this.formatMoney(usado)}</span>
                         <span style="font-size:0.72rem;color:var(--terminal-ink-soft);">/ ${this.formatMoney(c.limite_total)}</span>
@@ -3216,7 +3239,7 @@ const VM = {
               return `
                 <div style="background:rgba(255,255,255,0.02);border:1px solid #1f2937;border-radius:10px;padding:12px;" onclick="VM.navigate('orcamentos')" style="cursor:pointer;">
                   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-                    <span style="font-size:0.82rem;font-weight:600;">${o.label}</span>
+                    <span style="font-size:0.82rem;font-weight:600;">${vmEsc(o.label)}</span>
                     <span style="font-size:0.78rem;font-weight:700;color:${cor};">${o.percentual}%</span>
                   </div>
                   <div style="background:#1a1a2e;border-radius:20px;height:5px;overflow:hidden;">
@@ -3378,9 +3401,9 @@ const VM = {
       if (!rows.length) { this.toast('Nenhum dado para exportar', 'warning'); return }
       const header = ['ID','Descrição','Categoria','Data','Valor','Recorrente','Meio','Observações']
       const lines = [header.join(';'), ...rows.map(r => [
-        r.id, `"${(r.descricao||'').replace(/"/g,'""')}"`, r.categoria,
+        r.id, `"${vmEsc((r.descricao||''))}"`, r.categoria,
         r.data, String(r.valor).replace('.',','),
-        r.recorrente ? 'Sim' : 'Não', r.meio_pagamento || '', `"${(r.observacoes||'').replace(/"/g,'""')}"`
+        r.recorrente ? 'Sim' : 'Não', r.meio_pagamento || '', `"${vmEsc((r.observacoes||''))}"`
       ].join(';'))]
       const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' })
       const url = URL.createObjectURL(blob)
@@ -3464,7 +3487,7 @@ const VM = {
               labels: catBD.map(c => c.categoria),
               datasets: [{ data: catBD.map(c => c.total), backgroundColor: catBD.map(c => catColors[c.categoria] || '#74b9ff'), borderWidth: 0, hoverOffset: 6 }]
             },
-            options: { responsive: false, cutout: '68%', plugins: { legend: { display: false }, tooltip: { callbacks: { label: (ctx) => ` ${ctx.label}: ${this.formatMoney(ctx.raw)}` } } } }
+            options: { responsive: false, cutout: '68%', plugins: { legend: { display: false }, tooltip: { callbacks: { label: (ctx) => ` ${vmEsc(ctx.label)}: ${this.formatMoney(ctx.raw)}` } } } }
           })
         }
 
@@ -3476,9 +3499,9 @@ const VM = {
             const pct = Math.round((c.total / catMax) * 100)
             const pctTotal = totalCat > 0 ? Math.round((c.total / totalCat) * 100) : 0
             return `
-            <div style="display:flex;align-items:center;gap:10px;cursor:pointer;padding:5px 8px;border-radius:8px;transition:background 0.15s;" onclick="document.getElementById('filtro-cat-rec').value='${c.categoria}';VM.carregarReceitas()" onmouseover="this.style.background='rgba(255,255,255,0.04)'" onmouseout="this.style.background='transparent'">
+            <div style="display:flex;align-items:center;gap:10px;cursor:pointer;padding:5px 8px;border-radius:8px;transition:background 0.15s;" onclick="document.getElementById('filtro-cat-rec').value=${vmJs(c.categoria)};VM.carregarReceitas()" onmouseover="this.style.background='rgba(255,255,255,0.04)'" onmouseout="this.style.background='transparent'">
               <div style="width:8px;height:8px;border-radius:50%;background:${cor};flex-shrink:0;"></div>
-              <div style="width:100px;font-size:0.78rem;color:#ccc;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${c.categoria}</div>
+              <div style="width:100px;font-size:0.78rem;color:#ccc;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${vmEsc(c.categoria)}</div>
               <div style="flex:1;height:6px;background:rgba(255,255,255,0.05);border-radius:6px;overflow:hidden;">
                 <div style="height:100%;width:${pct}%;background:${cor};border-radius:6px;transition:width 0.6s;"></div>
               </div>
@@ -3553,7 +3576,7 @@ const VM = {
                   </td>
                   <td>
                     <span style="display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:12px;background:rgba(47,191,113,0.1);border:1px solid rgba(47,191,113,0.25);font-size:0.78rem;font-weight:600;color:#2FBF71;">
-                      ${catIcons[r.categoria] || '💰'} ${this.escapeHtml(r.categoria || 'Outros')}
+                      ${vmEsc(catIcons[r.categoria] || '💰')} ${this.escapeHtml(r.categoria || 'Outros')}
                     </span>
                   </td>
                   <td style="color:var(--terminal-ink-soft);font-size:0.85rem;">${this.formatDate(r.data)}</td>
@@ -3683,7 +3706,7 @@ const VM = {
                 ${meiosPagamento.map(m => `
                   <div onclick="VM._selecionarMeioReceita('${m.value}')" id="rmeio-${m.value}"
                     style="cursor:pointer;padding:6px 12px;border-radius:20px;border:1.5px solid ${(receita?.meio_pagamento || 'pix') === m.value ? '#74b9ff' : 'rgba(255,255,255,0.1)'};background:${(receita?.meio_pagamento || 'pix') === m.value ? 'rgba(116,185,255,0.12)' : 'transparent'};font-size:0.78rem;color:${(receita?.meio_pagamento || 'pix') === m.value ? '#74b9ff' : '#888'};font-weight:${(receita?.meio_pagamento || 'pix') === m.value ? '700' : '400'};transition:all 0.15s;white-space:nowrap;">
-                    ${m.label}
+                    ${vmEsc(m.label)}
                   </div>`).join('')}
               </div>
               <input type="hidden" id="r-meio" value="${receita?.meio_pagamento || 'pix'}">
@@ -3808,7 +3831,7 @@ const VM = {
 
   async _duplicarReceita(receita) {
     const hoje = new Date().toISOString().split('T')[0]
-    const copia = { ...receita, id: undefined, data: hoje, descricao: `${receita.descricao} (cópia)` }
+    const copia = { ...receita, id: undefined, data: hoje, descricao: `${vmEsc(receita.descricao)} (cópia)` }
     this.modalReceita(copia)
   },
 
@@ -3824,7 +3847,7 @@ const VM = {
       lista.innerHTML = itens.map(r => `
         <div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px solid rgba(255,255,255,0.05);">
           <div>
-            <span style="color:#e2e8f0;font-weight:500;">${r.descricao}</span>
+            <span style="color:#e2e8f0;font-weight:500;">${vmEsc(r.descricao)}</span>
             <span style="color:#64748b;font-size:0.75rem;margin-left:6px;">${this.formatDate(r.data)}</span>
           </div>
           <span style="color:#2FBF71;font-weight:700;">${this.formatMoney(r.valor)}</span>
@@ -4304,7 +4327,7 @@ const VM = {
       const header = ['ID','Descrição','Categoria','Data','Data da compra','Vencimento','Valor','Status','Tipo','Meio Pagamento','Parcela','Total Parcelas']
       const lines = [header.join(';'), ...rows.map(r => [
         r.id,
-        `"${(r.descricao||'').replace(/"/g,'""')}"`,
+        `"${vmEsc((r.descricao||''))}"`,
         r.categoria,
         r.data,
         (r.data_compra || r.data || '').slice(0, 10),
@@ -4518,7 +4541,7 @@ const VM = {
               labels: catBD.map(c => c.categoria),
               datasets: [{ data: catBD.map(c => c.total), backgroundColor: catBD.map(c => catColors[c.categoria] || '#74b9ff'), borderWidth: 0, hoverOffset: 6 }]
             },
-            options: { responsive: false, cutout: '68%', plugins: { legend: { display: false }, tooltip: { callbacks: { label: (ctx) => ` ${ctx.label}: ${this.formatMoney(ctx.raw)}` } } } }
+            options: { responsive: false, cutout: '68%', plugins: { legend: { display: false }, tooltip: { callbacks: { label: (ctx) => ` ${vmEsc(ctx.label)}: ${this.formatMoney(ctx.raw)}` } } } }
           })
         }
 
@@ -4530,10 +4553,10 @@ const VM = {
             const pctTotal = totalCat > 0 ? Math.round((c.total / totalCat) * 100) : 0
             return `
             <div style="display:flex;align-items:center;gap:10px;cursor:pointer;padding:5px 8px;border-radius:8px;transition:background 0.15s;"
-              onclick="VM.filtrarDespesasPorCategoria('${String(c.categoria).replace(/'/g, "\\'")}')"
+              onclick="VM.filtrarDespesasPorCategoria(${vmJs(String(c.categoria))})"
               onmouseover="this.style.background='rgba(255,255,255,0.04)'" onmouseout="this.style.background='transparent'">
               <div style="width:8px;height:8px;border-radius:50%;background:${cor};flex-shrink:0;"></div>
-              <div style="width:100px;font-size:0.78rem;color:#ccc;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${c.categoria}</div>
+              <div style="width:100px;font-size:0.78rem;color:#ccc;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${vmEsc(c.categoria)}</div>
               <div style="flex:1;height:6px;background:rgba(255,255,255,0.05);border-radius:6px;overflow:hidden;">
                 <div style="height:100%;width:${pct}%;background:${cor};border-radius:6px;transition:width 0.6s;"></div>
               </div>
@@ -4626,7 +4649,7 @@ const VM = {
                 const catSafe = this.escapeHtml(d.categoria || 'Outros')
                 const parcelaBadge = d.parcelado && d.numero_parcelas > 1
                   ? `<span title="Parcela ${d.parcela_atual}/${d.numero_parcelas} — clique para ver grupo"
-                       onclick="VM.filtrarGrupoParcela('${d.purchase_group_id || ''}', ${d.numero_parcelas}, '${(d.descricao||'').replace(/\s*\(\d+\/\d+\)$/, '').replace(/'/g, "\\'")}')"
+                       onclick="VM.filtrarGrupoParcela('${d.purchase_group_id || ''}', ${d.numero_parcelas}, ${vmJs((d.descricao||'').replace(/\s*\(\d+\/\d+\)$/, ''))})"
                        style="display:inline-block;margin-left:6px;padding:1px 7px;border-radius:20px;font-size:0.7rem;font-weight:700;background:rgba(99,102,241,0.15);color:#6366f1;cursor:pointer;border:1px solid rgba(99,102,241,0.3);">
                        💳 ${d.parcela_atual}/${d.numero_parcelas}${Number(d.valor_juros) > 0 ? ` · ${this.formatMoney(d.valor_juros)} juros` : ''}
                      </span>`
@@ -4675,11 +4698,11 @@ const VM = {
                   </td>
                   <td>
                     <span style="display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:12px;background:${catCor}18;border:1px solid ${catCor}35;font-size:0.78rem;font-weight:600;color:${catCor};">
-                      ${catIcons[d.categoria] || '📦'} ${catSafe}
+                      ${vmEsc(catIcons[d.categoria] || '📦')} ${catSafe}
                     </span>
                   </td>
                   <td style="color:var(--terminal-ink-soft);font-size:0.83rem;">
-                    <div${compraInfo.titulo}>${this.formatDate(d.data)}</div>
+                    <div${vmEsc(compraInfo.titulo)}>${this.formatDate(d.data)}</div>
                     ${compraInfo.linha}
                     ${d.status === 'pago' && d.data_pagamento ? `<div style="font-size:0.68rem;margin-top:2px;color:#2FBF71;">✅ pago em ${this.formatDate(d.data_pagamento)}</div>` : ''}
                     ${vencInfo}
@@ -4927,7 +4950,7 @@ const VM = {
       }
     } catch(e) { cartoes = [] }
 
-    const cartaoOptions = cartoes.map(c => `<option value="${c.id}" ${despesa?.cartao_id == c.id ? 'selected' : ''}>${c.nome} (${c.bandeira || 'Cartão'})</option>`).join('')
+    const cartaoOptions = cartoes.map(c => `<option value="${c.id}" ${despesa?.cartao_id == c.id ? 'selected' : ''}>${vmEsc(c.nome)} (${vmEsc(c.bandeira || 'Cartão')})</option>`).join('')
 
     document.getElementById('modal-container').innerHTML = `
       <div class="modal-overlay" onclick="VM.closeModal(event)">
@@ -5007,7 +5030,7 @@ const VM = {
                 ${meiosInfo.map(m => `
                   <div onclick="VM._selecionarMeioDespesa('${m.value}')" id="dmeio-${m.value}"
                     style="cursor:pointer;padding:7px 12px;border-radius:20px;border:1.5px solid ${meioSelecionado===m.value?'#ff6b6b':'rgba(255,255,255,0.1)'};background:${meioSelecionado===m.value?'rgba(255,107,107,0.12)':'transparent'};font-size:0.78rem;color:${meioSelecionado===m.value?'#ff6b6b':'#888'};font-weight:${meioSelecionado===m.value?'700':'400'};transition:all 0.15s;white-space:nowrap;">
-                    ${m.label}
+                    ${vmEsc(m.label)}
                   </div>`).join('')}
               </div>
               <input type="hidden" id="d-meio" value="${meioSelecionado}">
@@ -5359,8 +5382,8 @@ const VM = {
         VM._selecionarCatDespesa(categoria)
         const corTexto = isNova ? '#fbbf24' : '#2FBF71'
         const badge = isNova
-          ? `✨ Nova categoria criada: <strong style="color:#fbbf24">${categoria}</strong>`
-          : `✓ ${res.fonte === 'ia' ? 'IA sugeriu' : 'Detectado'}: <strong>${categoria}</strong>`
+          ? `✨ Nova categoria criada: <strong style="color:#fbbf24">${vmEsc(categoria)}</strong>`
+          : `✓ ${res.fonte === 'ia' ? 'IA sugeriu' : 'Detectado'}: <strong>${vmEsc(categoria)}</strong>`
         if (label) label.innerHTML = `Categoria * <span style="font-size:0.68rem;color:${corTexto};margin-left:4px;">${badge}</span>`
         setTimeout(() => { if (label) label.textContent = originalLabel }, 5000)
       } else {
@@ -5382,7 +5405,7 @@ const VM = {
     btn.onclick = () => VM._selecionarCatDespesa(categoria)
     btn.title = `${categoria} (nova categoria)`
     btn.style.cssText = 'cursor:pointer;border-radius:10px;padding:8px 4px;text-align:center;border:1.5px solid rgba(251,191,36,0.4);background:rgba(251,191,36,0.08);transition:all 0.15s;'
-    btn.innerHTML = `<div style="font-size:1.2rem;line-height:1.3;">✨</div><div style="font-size:0.65rem;color:#fbbf24;margin-top:3px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${categoria}</div>`
+    btn.innerHTML = `<div style="font-size:1.2rem;line-height:1.3;">✨</div><div style="font-size:0.65rem;color:#fbbf24;margin-top:3px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${vmEsc(categoria)}</div>`
     // Inserir antes do último botão (Outros)
     const ultimo = grid.lastElementChild
     if (ultimo) grid.insertBefore(btn, ultimo)
@@ -5467,7 +5490,7 @@ const VM = {
       numero_parcelas: 1,
       parcela_atual: 1,
       purchase_group_id: null,
-      descricao: `${despesa.descricao} (cópia)`
+      descricao: `${vmEsc(despesa.descricao)} (cópia)`
     }
     await this.modalDespesa(copia)
   },
@@ -5488,7 +5511,7 @@ const VM = {
       lista.innerHTML = itens.map(d => `
         <div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px solid rgba(255,255,255,0.05);">
           <div>
-            <span style="color:#e2e8f0;font-weight:500;">${d.descricao}</span>
+            <span style="color:#e2e8f0;font-weight:500;">${vmEsc(d.descricao)}</span>
             <span style="color:#64748b;font-size:0.75rem;margin-left:6px;">${this.formatDate(d.data)}</span>
           </div>
           <span style="color:#ff6b6b;font-weight:700;">${this.formatMoney(d.valor)}</span>
@@ -5701,7 +5724,7 @@ const VM = {
           <span style="font-size:1.4rem;">⚠️</span>
           <div>
             <div style="font-weight:700;color:#f87171;font-size:0.9rem;">${atrasadas.length} meta${atrasadas.length>1?'s':''} atrasada${atrasadas.length>1?'s':''}!</div>
-            <div style="font-size:0.78rem;color:#fca5a5;">O prazo passou mas ainda não foram concluídas: ${atrasadas.map(m=>`<strong>${m.nome}</strong>`).join(', ')}</div>
+            <div style="font-size:0.78rem;color:#fca5a5;">O prazo passou mas ainda não foram concluídas: ${atrasadas.map(m=>`<strong>${vmEsc(m.nome)}</strong>`).join(', ')}</div>
           </div>
         </div>
       ` : ''}
@@ -5757,8 +5780,8 @@ const VM = {
               <div style="background:rgba(255,255,255,0.03);border:1px solid ${borderColor}30;border-radius:14px;padding:16px 20px;${atrasada?'border-left:3px solid #ef4444;':''}">
                 <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:8px;">
                   <div>
-                    <div style="font-weight:700;font-size:1rem;">${m.nome}</div>
-                    ${m.descricao ? `<div style="color:var(--terminal-ink-soft);font-size:0.78rem;">${m.descricao}</div>` : ''}
+                    <div style="font-weight:700;font-size:1rem;">${vmEsc(m.nome)}</div>
+                    ${m.descricao ? `<div style="color:var(--terminal-ink-soft);font-size:0.78rem;">${vmEsc(m.descricao)}</div>` : ''}
                   </div>
                   <div style="text-align:right;">
                     ${isConcluida ? '<span class="badge badge-green">🏆 Concluída</span>' : atrasada ? '<span style="background:rgba(239,68,68,0.15);color:#f87171;border:1px solid rgba(239,68,68,0.3);border-radius:20px;padding:3px 10px;font-size:0.72rem;font-weight:600;">⚠️ Atrasada</span>' : `<span style="background:rgba(47,191,113,0.1);color:#2FBF71;border:1px solid rgba(47,191,113,0.2);border-radius:20px;padding:3px 10px;font-size:0.72rem;font-weight:600;">📅 ${this.formatDate(m.data_meta)}</span>`}
@@ -5775,8 +5798,8 @@ const VM = {
                 </div>
                 ${!isConcluida ? `
                   <div style="display:flex;gap:8px;margin-top:12px;">
-                    <button onclick="VM.modalDeposito(${m.id},'${m.nome.replace(/'/g,"&#39;")}')" class="btn-success" style="font-size:0.75rem;padding:5px 12px;"><i class="fas fa-plus"></i> Depositar</button>
-                    <button onclick="VM.modalHistoricoMeta(${m.id},'${m.nome.replace(/'/g,"&#39;")}')" class="btn-secondary" style="font-size:0.75rem;padding:5px 12px;"><i class="fas fa-history"></i> Histórico</button>
+                    <button onclick="VM.modalDeposito(${m.id},${vmJs(m.nome)})" class="btn-success" style="font-size:0.75rem;padding:5px 12px;"><i class="fas fa-plus"></i> Depositar</button>
+                    <button onclick="VM.modalHistoricoMeta(${m.id},${vmJs(m.nome)})" class="btn-secondary" style="font-size:0.75rem;padding:5px 12px;"><i class="fas fa-history"></i> Histórico</button>
                   </div>
                 ` : ''}
               </div>
@@ -5806,11 +5829,11 @@ const VM = {
         <!-- Cabeçalho -->
         <div style="display:flex;align-items:flex-start;gap:12px;margin-bottom:16px;padding-right:90px;">
           <div style="width:38px;height:38px;border-radius:12px;background:${cor}22;border:2px solid ${cor}44;display:flex;align-items:center;justify-content:center;font-size:1.2rem;flex-shrink:0;">
-            ${this._iconeMeta(m.categoria)}
+            ${vmEsc(this._iconeMeta(m.categoria))}
           </div>
           <div>
-            <div style="font-size:1rem;font-weight:700;line-height:1.3;">${m.nome}</div>
-            ${m.descricao ? `<div style="color:var(--terminal-ink-soft);font-size:0.75rem;margin-top:2px;">${m.descricao}</div>` : ''}
+            <div style="font-size:1rem;font-weight:700;line-height:1.3;">${vmEsc(m.nome)}</div>
+            ${m.descricao ? `<div style="color:var(--terminal-ink-soft);font-size:0.75rem;margin-top:2px;">${vmEsc(m.descricao)}</div>` : ''}
           </div>
         </div>
 
@@ -5848,13 +5871,13 @@ const VM = {
         <!-- Ações -->
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
           ${!isConcluida && !isArquivada ? `
-            <button onclick="VM.modalDeposito(${m.id},'${m.nome.replace(/'/g,"&#39;")}')" class="btn-success" style="flex:1;justify-content:center;font-size:0.78rem;min-width:90px;">
+            <button onclick="VM.modalDeposito(${m.id},${vmJs(m.nome)})" class="btn-success" style="flex:1;justify-content:center;font-size:0.78rem;min-width:90px;">
               <i class="fas fa-plus"></i> Depositar
             </button>
-            <button onclick="VM.modalSimuladorMeta(${m.id},'${m.nome.replace(/'/g,"&#39;")}',${m.valor_objetivo},${m.valor_atual})" title="Simulador" class="btn-secondary" style="font-size:0.78rem;padding:6px 10px;">
+            <button onclick="VM.modalSimuladorMeta(${m.id},${vmJs(m.nome)},${m.valor_objetivo},${m.valor_atual})" title="Simulador" class="btn-secondary" style="font-size:0.78rem;padding:6px 10px;">
               <i class="fas fa-calculator"></i>
             </button>
-            <button onclick="VM.modalHistoricoMeta(${m.id},'${m.nome.replace(/'/g,"&#39;")}')" title="Histórico" class="btn-secondary" style="font-size:0.78rem;padding:6px 10px;">
+            <button onclick="VM.modalHistoricoMeta(${m.id},${vmJs(m.nome)})" title="Histórico" class="btn-secondary" style="font-size:0.78rem;padding:6px 10px;">
               <i class="fas fa-history"></i>
             </button>
           ` : ''}
@@ -5897,7 +5920,7 @@ const VM = {
       <div class="modal-overlay" onclick="VM.closeModal(event)">
         <div class="modal" style="max-width:420px;">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
-            <h3 style="font-size:1.1rem;font-weight:700;">💰 Depositar em "${nome}"</h3>
+            <h3 style="font-size:1.1rem;font-weight:700;">💰 Depositar em "${vmEsc(nome)}"</h3>
             <button onclick="VM.closeModal()" style="background:none;border:none;color:var(--terminal-ink-soft);font-size:1.2rem;cursor:pointer;">✕</button>
           </div>
 
@@ -6003,7 +6026,7 @@ const VM = {
       <div class="modal-overlay" onclick="VM.closeModal(event)">
         <div class="modal" style="max-width:480px;">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
-            <h3 style="font-size:1.05rem;font-weight:700;">📋 Histórico — ${nome}</h3>
+            <h3 style="font-size:1.05rem;font-weight:700;">📋 Histórico — ${vmEsc(nome)}</h3>
             <button onclick="VM.closeModal()" style="background:none;border:none;color:var(--terminal-ink-soft);font-size:1.2rem;cursor:pointer;">✕</button>
           </div>
           <div id="hist-meta-body"><div class="skeleton" style="height:120px;border-radius:10px;"></div></div>
@@ -6032,7 +6055,7 @@ const VM = {
                     <i class="fas ${icon}" style="color:${cor};font-size:0.75rem;"></i>
                   </div>
                   <div>
-                    <div style="font-size:0.85rem;font-weight:600;">${h.descricao || (isAporte ? 'Aporte' : 'Saque')}</div>
+                    <div style="font-size:0.85rem;font-weight:600;">${vmEsc(h.descricao || (isAporte ? 'Aporte' : 'Saque'))}</div>
                     <div style="font-size:0.72rem;color:var(--terminal-ink-soft);">${this.formatDate(h.data?.split('T')[0] || h.data)} · ${h.valor_antes !== undefined ? `${this.formatMoney(h.valor_antes)} → ${this.formatMoney(h.valor_depois)}` : ''}</div>
                   </div>
                 </div>
@@ -6056,7 +6079,7 @@ const VM = {
       <div class="modal-overlay" onclick="VM.closeModal(event)">
         <div class="modal" style="max-width:420px;">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
-            <h3 style="font-size:1.05rem;font-weight:700;">🧮 Simulador — ${nome}</h3>
+            <h3 style="font-size:1.05rem;font-weight:700;">🧮 Simulador — ${vmEsc(nome)}</h3>
             <button onclick="VM.closeModal()" style="background:none;border:none;color:var(--terminal-ink-soft);font-size:1.2rem;cursor:pointer;">✕</button>
           </div>
 
@@ -6175,17 +6198,17 @@ const VM = {
           <form id="meta-form">
             <div class="form-group">
               <label class="form-label">Nome da Meta *</label>
-              <input type="text" id="m-nome" class="form-input" placeholder="Ex: Reserva de Emergência" value="${meta?.nome || ''}" required>
+              <input type="text" id="m-nome" class="form-input" placeholder="Ex: Reserva de Emergência" value="${vmEsc(meta?.nome || '')}" required>
             </div>
             <div class="form-group">
               <label class="form-label">Categoria *</label>
               <select id="m-categoria" class="form-select" onchange="VM._toggleDebtPayoff()">
-                ${categoriasMeta.map(c => `<option value="${c.v}" ${(meta?.categoria||'economia')===c.v?'selected':''}>${c.l}</option>`).join('')}
+                ${categoriasMeta.map(c => `<option value="${c.v}" ${vmEsc((meta?.categoria||'economia')===c.v?'selected':'')}>${c.l}</option>`).join('')}
               </select>
               <div style="font-size:0.72rem;color:var(--terminal-ink-soft);margin-top:3px;">A categoria define quais conquistas você pode desbloquear</div>
             </div>
             <!-- Bloco debt_payoff (oculto por padrão) -->
-            <div id="debt-payoff-block" style="display:${(meta?.categoria==='debt_payoff')?'block':'none'};">
+            <div id="debt-payoff-block" style="display:${vmEsc((meta?.categoria==='debt_payoff')?'block':'none')};">
               <div class="form-group">
                 <label class="form-label">Tipo de Dívida</label>
                 <select id="m-debt-type" class="form-select" onchange="VM._onDebtTypeChange()">
@@ -6201,9 +6224,9 @@ const VM = {
                   <label class="form-label">Selecionar Dívida Específica</label>
                   <select id="m-specific-debt-id" class="form-select" onchange="VM._onSpecificDebtChange()">
                     <option value="">— Selecione —</option>
-                    ${financiamentos.length > 0 ? `<optgroup label="🏠 Financiamentos">${financiamentos.map(f => `<option value="fin_${f.id}" ${meta?.linked_debt_id===f.id&&meta?.linked_debt_type==='specific'?'selected':''}>🏠 ${f.descricao} (${this.formatMoney(f.saldo_devedor)})</option>`).join('')}</optgroup>` : ''}
-                    ${emprestimos.length > 0 ? `<optgroup label="💰 Empréstimos">${emprestimos.map(e => `<option value="emp_${e.id}" ${meta?.linked_debt_id===e.id&&meta?.linked_debt_type==='specific'?'selected':''}>💰 ${e.descricao} (${this.formatMoney(e.saldo_devedor)})</option>`).join('')}</optgroup>` : ''}
-                    ${cartoesDevedor.length > 0 ? `<optgroup label="💳 Cartões com Saldo">${cartoesDevedor.map(c => `<option value="cart_${c.id}">💳 ${c.nome} (${this.formatMoney(c.saldo_devedor)})</option>`).join('')}</optgroup>` : ''}
+                    ${financiamentos.length > 0 ? `<optgroup label="🏠 Financiamentos">${financiamentos.map(f => `<option value="fin_${f.id}" ${meta?.linked_debt_id===f.id&&meta?.linked_debt_type==='specific'?'selected':''}>🏠 ${vmEsc(f.descricao)} (${this.formatMoney(f.saldo_devedor)})</option>`).join('')}</optgroup>` : ''}
+                    ${emprestimos.length > 0 ? `<optgroup label="💰 Empréstimos">${emprestimos.map(e => `<option value="emp_${e.id}" ${meta?.linked_debt_id===e.id&&meta?.linked_debt_type==='specific'?'selected':''}>💰 ${vmEsc(e.descricao)} (${this.formatMoney(e.saldo_devedor)})</option>`).join('')}</optgroup>` : ''}
+                    ${cartoesDevedor.length > 0 ? `<optgroup label="💳 Cartões com Saldo">${cartoesDevedor.map(c => `<option value="cart_${c.id}">💳 ${vmEsc(c.nome)} (${this.formatMoney(c.saldo_devedor)})</option>`).join('')}</optgroup>` : ''}
                   </select>
                 </div>
               </div>
@@ -6213,7 +6236,7 @@ const VM = {
             </div>
             <div class="form-group">
               <label class="form-label">Descrição</label>
-              <input type="text" id="m-desc" class="form-input" placeholder="Opcional..." value="${meta?.descricao || ''}">
+              <input type="text" id="m-desc" class="form-input" placeholder="Opcional..." value="${vmEsc(meta?.descricao || '')}">
             </div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
               <div class="form-group">
@@ -6329,10 +6352,10 @@ const VM = {
 
       let totalSaldo = 0, items = []
       if (tipo === 'all' || tipo === 'financiamento') {
-        fins.forEach(f => { totalSaldo += Number(f.saldo_devedor || 0); items.push(`🏠 ${f.descricao}: ${this.formatMoney(f.saldo_devedor)}`) })
+        fins.forEach(f => { totalSaldo += Number(f.saldo_devedor || 0); items.push(`🏠 ${vmEsc(f.descricao)}: ${this.formatMoney(f.saldo_devedor)}`) })
       }
       if (tipo === 'all' || tipo === 'emprestimo') {
-        emps.forEach(e => { totalSaldo += Number(e.saldo_devedor || 0); items.push(`💰 ${e.descricao}: ${this.formatMoney(e.saldo_devedor)}`) })
+        emps.forEach(e => { totalSaldo += Number(e.saldo_devedor || 0); items.push(`💰 ${vmEsc(e.descricao)}: ${this.formatMoney(e.saldo_devedor)}`) })
       }
 
       if (items.length === 0) {
@@ -6377,7 +6400,7 @@ const VM = {
       if (objEl) objEl.value = saldo.toFixed(2)
       summaryEl.innerHTML = `
         <div style="background:rgba(47,191,113,0.06);border:1px solid rgba(47,191,113,0.2);border-radius:8px;padding:10px 14px;font-size:0.78rem;">
-          <div style="font-weight:600;color:#2FBF71;">${tipo === 'fin' ? '🏠' : '💰'} ${item.descricao}</div>
+          <div style="font-weight:600;color:#2FBF71;">${tipo === 'fin' ? '🏠' : '💰'} ${vmEsc(item.descricao)}</div>
           <div style="color:var(--terminal-ink-soft);margin-top:4px;">Saldo devedor: <strong style="color:#fff;">${this.formatMoney(saldo)}</strong></div>
           ${item.valor_parcela ? `<div style="color:var(--terminal-ink-soft);">Parcela mensal: ${this.formatMoney(item.valor_parcela)}</div>` : ''}
           <div style="color:#4ade80;margin-top:6px;font-size:0.72rem;">✅ Valor objetivo preenchido automaticamente</div>
@@ -6519,7 +6542,7 @@ const VM = {
             <div style="font-weight:700;color:#fbbf24;font-size:0.9rem;margin-bottom:4px;">${vencimentos.length} investimento${vencimentos.length>1?'s':''} vencendo nos próximos 30 dias</div>
             ${vencimentos.map(v => `
               <div style="font-size:0.78rem;color:#d97706;margin-top:3px;">
-                <strong>${v.nome}</strong> — vence em <strong>${v.dias_para_vencer}d</strong> (${this.formatDate(v.data_vencimento)}) · ${this.formatMoney(v.valor_atual || v.valor_investido)}
+                <strong>${vmEsc(v.nome)}</strong> — vence em <strong>${v.dias_para_vencer}d</strong> (${this.formatDate(v.data_vencimento)}) · ${this.formatMoney(v.valor_atual || v.valor_investido)}
               </div>`).join('')}
           </div>
         </div>` : ''
@@ -6724,8 +6747,8 @@ const VM = {
                 return `
                   <tr>
                     <td>
-                      <div style="font-weight:600;">${inv.nome} ${vencAlert}</div>
-                      ${inv.instituicao ? `<div style="font-size:0.72rem;color:var(--terminal-ink-soft);">${inv.instituicao}</div>` : ''}
+                      <div style="font-weight:600;">${vmEsc(inv.nome)} ${vencAlert}</div>
+                      ${inv.instituicao ? `<div style="font-size:0.72rem;color:var(--terminal-ink-soft);">${vmEsc(inv.instituicao)}</div>` : ''}
                       ${isCaixinha && inv.cotacao_ao_vivo?.cdi_info ? `<div style="font-size:0.68rem;color:#2FBF71;">📊 ${inv.cotacao_ao_vivo.cdi_info}</div>` : ''}
                     </td>
                     <td style="white-space:nowrap;">${tipoEmojis[inv.tipo]||'💼'} ${tipoLabels[inv.tipo]||inv.tipo}</td>
@@ -6735,9 +6758,9 @@ const VM = {
                     <td style="text-align:right;">${rentLabel}</td>
                     <td style="text-align:center;">${vsCDI.badge}</td>
                     <td style="text-align:right;white-space:nowrap;">
-                      <button onclick="VM.modalAporteInvestimento(${inv.id},'${(inv.nome||'').replace(/'/g,"&#39;")}')" title="Aporte" class="btn-primary" style="padding:4px 8px;font-size:0.72rem;margin-right:2px;"><i class="fas fa-plus-circle"></i></button>
-                      ${['caixinha','poupanca'].includes(inv.tipo) ? `<button onclick="VM._modalResgateParcial(${inv.id},'${(inv.nome||'').replace(/'/g,"&#39;")}',${inv.valor_atual||inv.valor_investido})" title="Resgate Parcial" class="btn-secondary" style="padding:4px 8px;font-size:0.72rem;margin-right:2px;"><i class="fas fa-hand-holding-usd"></i></button>` : ''}
-                      <button onclick="VM._modalHistoricoInv(${inv.id},'${(inv.nome||'').replace(/'/g,"&#39;")}')" title="Histórico" class="btn-secondary" style="padding:4px 8px;font-size:0.72rem;margin-right:2px;"><i class="fas fa-history"></i></button>
+                      <button onclick="VM.modalAporteInvestimento(${inv.id},${vmJs((inv.nome||''))})" title="Aporte" class="btn-primary" style="padding:4px 8px;font-size:0.72rem;margin-right:2px;"><i class="fas fa-plus-circle"></i></button>
+                      ${['caixinha','poupanca'].includes(inv.tipo) ? `<button onclick="VM._modalResgateParcial(${inv.id},${vmJs((inv.nome||''))},${inv.valor_atual||inv.valor_investido})" title="Resgate Parcial" class="btn-secondary" style="padding:4px 8px;font-size:0.72rem;margin-right:2px;"><i class="fas fa-hand-holding-usd"></i></button>` : ''}
+                      <button onclick="VM._modalHistoricoInv(${inv.id},${vmJs((inv.nome||''))})" title="Histórico" class="btn-secondary" style="padding:4px 8px;font-size:0.72rem;margin-right:2px;"><i class="fas fa-history"></i></button>
                       <button onclick="VM.modalInvestimento(${JSON.stringify(inv).replace(/"/g,'&quot;')})" title="Editar" class="btn-success" style="padding:4px 8px;font-size:0.72rem;margin-right:2px;"><i class="fas fa-edit"></i></button>
                       <button onclick="VM.deleteInvestimento(${inv.id})" title="Excluir" class="btn-danger" style="padding:4px 8px;font-size:0.72rem;"><i class="fas fa-trash"></i></button>
                     </td>
@@ -6798,8 +6821,8 @@ const VM = {
           <div style="font-size:1.5rem;">${tipoEmojis[inv.tipo]||'💼'}</div>
           ${vsCDI.badge}
         </div>
-        <div style="font-weight:700;font-size:1rem;margin-bottom:3px;">${inv.nome}</div>
-        ${inv.instituicao ? `<div style="font-size:0.72rem;color:var(--terminal-ink-soft);margin-bottom:8px;">${inv.instituicao}</div>` : '<div style="margin-bottom:8px;"></div>'}
+        <div style="font-weight:700;font-size:1rem;margin-bottom:3px;">${vmEsc(inv.nome)}</div>
+        ${inv.instituicao ? `<div style="font-size:0.72rem;color:var(--terminal-ink-soft);margin-bottom:8px;">${vmEsc(inv.instituicao)}</div>` : '<div style="margin-bottom:8px;"></div>'}
         ${vencAlert}
 
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px;">
@@ -6822,9 +6845,9 @@ const VM = {
         </div>
 
         <div style="display:flex;gap:5px;flex-wrap:wrap;">
-          <button onclick="VM.modalAporteInvestimento(${inv.id},'${(inv.nome||'').replace(/'/g,"&#39;")}')" class="btn-primary" style="flex:1;justify-content:center;font-size:0.72rem;padding:5px 8px;min-width:60px;"><i class="fas fa-plus"></i></button>
-          ${['caixinha','poupanca'].includes(inv.tipo) ? `<button onclick="VM._modalResgateParcial(${inv.id},'${(inv.nome||'').replace(/'/g,"&#39;")}',${inv.valor_atual||inv.valor_investido})" class="btn-secondary" style="font-size:0.72rem;padding:5px 8px;" title="Resgate"><i class="fas fa-hand-holding-usd"></i></button>` : ''}
-          <button onclick="VM._modalHistoricoInv(${inv.id},'${(inv.nome||'').replace(/'/g,"&#39;")}')" class="btn-secondary" style="font-size:0.72rem;padding:5px 8px;" title="Histórico"><i class="fas fa-history"></i></button>
+          <button onclick="VM.modalAporteInvestimento(${inv.id},${vmJs((inv.nome||''))})" class="btn-primary" style="flex:1;justify-content:center;font-size:0.72rem;padding:5px 8px;min-width:60px;"><i class="fas fa-plus"></i></button>
+          ${['caixinha','poupanca'].includes(inv.tipo) ? `<button onclick="VM._modalResgateParcial(${inv.id},${vmJs((inv.nome||''))},${inv.valor_atual||inv.valor_investido})" class="btn-secondary" style="font-size:0.72rem;padding:5px 8px;" title="Resgate"><i class="fas fa-hand-holding-usd"></i></button>` : ''}
+          <button onclick="VM._modalHistoricoInv(${inv.id},${vmJs((inv.nome||''))})" class="btn-secondary" style="font-size:0.72rem;padding:5px 8px;" title="Histórico"><i class="fas fa-history"></i></button>
           <button onclick="VM.modalInvestimento(${JSON.stringify(inv).replace(/"/g,'&quot;')})" class="btn-success" style="font-size:0.72rem;padding:5px 8px;" title="Editar"><i class="fas fa-edit"></i></button>
           <button onclick="VM.deleteInvestimento(${inv.id})" class="btn-danger" style="font-size:0.72rem;padding:5px 8px;" title="Excluir"><i class="fas fa-trash"></i></button>
         </div>
@@ -6837,7 +6860,7 @@ const VM = {
       <div class="modal-overlay" onclick="VM.closeModal(event)">
         <div class="modal" style="max-width:500px;">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
-            <h3 style="font-size:1.05rem;font-weight:700;">📋 Aportes — ${nome}</h3>
+            <h3 style="font-size:1.05rem;font-weight:700;">📋 Aportes — ${vmEsc(nome)}</h3>
             <button onclick="VM.closeModal()" style="background:none;border:none;color:var(--terminal-ink-soft);font-size:1.2rem;cursor:pointer;">✕</button>
           </div>
           <div id="hist-inv-body"><div class="skeleton" style="height:120px;border-radius:10px;"></div></div>
@@ -6876,7 +6899,7 @@ const VM = {
           ${hist.map(h => `
             <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid rgba(255,255,255,0.04);">
               <div>
-                <div style="font-size:0.82rem;font-weight:600;">${h.descricao || 'Aporte'}</div>
+                <div style="font-size:0.82rem;font-weight:600;">${vmEsc(h.descricao || 'Aporte')}</div>
                 <div style="font-size:0.7rem;color:var(--terminal-ink-soft);">${this.formatDate(h.data?.split('T')[0]||h.data)}</div>
               </div>
               <div style="font-weight:700;color:#2FBF71;">+${this.formatMoney(h.valor)}</div>
@@ -6895,7 +6918,7 @@ const VM = {
       <div class="modal-overlay" onclick="VM.closeModal(event)">
         <div class="modal" style="max-width:400px;">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
-            <h3 style="font-size:1.05rem;font-weight:700;">💸 Resgate Parcial — ${nome}</h3>
+            <h3 style="font-size:1.05rem;font-weight:700;">💸 Resgate Parcial — ${vmEsc(nome)}</h3>
             <button onclick="VM.closeModal()" style="background:none;border:none;color:var(--terminal-ink-soft);font-size:1.2rem;cursor:pointer;">✕</button>
           </div>
           <div style="background:rgba(255,255,255,0.04);border-radius:10px;padding:12px;margin-bottom:16px;">
@@ -6984,7 +7007,7 @@ const VM = {
               <div style="padding:12px 0;border-bottom:1px solid rgba(255,255,255,0.04);">
                 <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:6px;">
                   <div>
-                    <div style="font-weight:600;font-size:0.88rem;">${inv.nome}</div>
+                    <div style="font-weight:600;font-size:0.88rem;">${vmEsc(inv.nome)}</div>
                     <div style="font-size:0.7rem;color:var(--terminal-ink-soft);">${inv.tipo}</div>
                   </div>
                   <div style="text-align:right;">
@@ -7053,7 +7076,7 @@ const VM = {
             return `
               <div style="margin-bottom:16px;">
                 <div style="display:flex;justify-content:space-between;margin-bottom:6px;">
-                  <div style="font-weight:600;font-size:0.88rem;">${m.emoji} ${m.label}</div>
+                  <div style="font-weight:600;font-size:0.88rem;">${m.emoji} ${vmEsc(m.label)}</div>
                   <div style="font-size:0.78rem;">
                     <span style="color:var(--terminal-ink-soft);">Atual: <strong style="color:#fff;">${m.atual}%</strong></span>
                     <span style="color:var(--terminal-ink-soft);margin:0 6px;">·</span>
@@ -7096,7 +7119,7 @@ const VM = {
           <form id="inv-form">
             <div class="form-group">
               <label class="form-label">Nome *</label>
-              <input type="text" id="i-nome" class="form-input" placeholder="Ex: Tesouro SELIC 2029" value="${inv?.nome || ''}" required>
+              <input type="text" id="i-nome" class="form-input" placeholder="Ex: Tesouro SELIC 2029" value="${vmEsc(inv?.nome || '')}" required>
             </div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
               <div class="form-group">
@@ -7189,7 +7212,7 @@ const VM = {
             </div>
             <div class="form-group">
               <label class="form-label">Instituição</label>
-              <input type="text" id="i-inst" class="form-input" placeholder="Ex: Nubank, PicPay, Inter..." value="${inv?.instituicao || ''}">
+              <input type="text" id="i-inst" class="form-input" placeholder="Ex: Nubank, PicPay, Inter..." value="${vmEsc(inv?.instituicao || '')}">
             </div>
             <div style="display:flex;gap:12px;margin-top:8px;">
               <button type="button" onclick="VM.closeModal()" class="btn-secondary" style="flex:1;justify-content:center;">Cancelar</button>
@@ -7290,7 +7313,7 @@ const VM = {
           <h2 style="color:#f1f5f9;font-size:1.1rem;font-weight:700;margin:0;">💰 Adicionar Aporte</h2>
           <button onclick="document.getElementById('modal-aporte-inv').remove()" style="background:none;border:none;color:#64748B;font-size:1.4rem;cursor:pointer;">×</button>
         </div>
-        <p style="color:#94A3B8;font-size:0.85rem;margin:0 0 16px;">${nome}</p>
+        <p style="color:#94A3B8;font-size:0.85rem;margin:0 0 16px;">${vmEsc(nome)}</p>
         <div style="margin-bottom:16px;">
           <label style="color:#94A3B8;font-size:0.8rem;font-weight:600;display:block;margin-bottom:6px;">Valor do Aporte (R$)</label>
           <input id="aporte-valor" type="number" min="0.01" step="0.01" placeholder="0,00"
@@ -7501,7 +7524,7 @@ const VM = {
                     <div title="Receitas: R$ ${this.formatMoney(m.receitas)}" style="flex:1;background:linear-gradient(180deg,#10B981,#059669);border-radius:4px 4px 0 0;height:${hR}px;min-height:2px;cursor:default;transition:opacity 0.2s;" onmouseover="this.style.opacity='0.8'" onmouseout="this.style.opacity='1'"></div>
                     <div title="Despesas: R$ ${this.formatMoney(m.despesas)}" style="flex:1;background:linear-gradient(180deg,#F43F5E,#E11D48);border-radius:4px 4px 0 0;height:${hD}px;min-height:2px;cursor:default;transition:opacity 0.2s;" onmouseover="this.style.opacity='0.8'" onmouseout="this.style.opacity='1'"></div>
                   </div>
-                  <div style="font-size:0.62rem;color:#475569;white-space:nowrap;">${m.label}</div>
+                  <div style="font-size:0.62rem;color:#475569;white-space:nowrap;">${vmEsc(m.label)}</div>
                 </div>`
             }).join('')}
           </div>
@@ -7533,7 +7556,7 @@ const VM = {
           <div>
             <div style="font-size:0.78rem;color:#A78BFA;font-weight:700;margin-bottom:2px;">Maior variação do mês</div>
             <div style="font-size:0.88rem;color:#F8FAFC;">
-              <strong>${maiorVariacao.categoria}</strong>:
+              <strong>${vmEsc(maiorVariacao.categoria)}</strong>:
               <span style="color:${maiorVariacao.variacao > 0 ? '#F43F5E' : '#10B981'};font-weight:700;">
                 ${maiorVariacao.variacao > 0 ? '▲' : '▼'} ${Math.abs(maiorVariacao.variacao).toFixed(1)}%
               </span>
@@ -7557,7 +7580,7 @@ const VM = {
                 <tr style="background:rgba(0,0,0,0.2);">
                   <th style="padding:10px 16px;font-size:0.75rem;color:#475569;font-weight:600;text-align:left;">Categoria</th>
                   <th style="padding:10px 16px;font-size:0.75rem;color:#475569;font-weight:600;text-align:right;">${periodo.label_ant}</th>
-                  <th style="padding:10px 16px;font-size:0.75rem;color:#475569;font-weight:600;text-align:right;">${periodo.label}</th>
+                  <th style="padding:10px 16px;font-size:0.75rem;color:#475569;font-weight:600;text-align:right;">${vmEsc(periodo.label)}</th>
                   <th style="padding:10px 16px;font-size:0.75rem;color:#475569;font-weight:600;text-align:right;">Variação</th>
                   <th style="padding:10px 16px;font-size:0.75rem;color:#475569;font-weight:600;text-align:right;">Barra</th>
                   <th style="padding:10px 16px;font-size:0.75rem;color:#475569;font-weight:600;text-align:center;"></th>
@@ -7574,7 +7597,7 @@ const VM = {
                     <tr style="border-top:1px solid rgba(255,255,255,0.04);${isMaior ? 'background:rgba(139,92,246,0.05);' : i % 2 === 0 ? '' : 'background:rgba(255,255,255,0.01);'}">
                       <td style="padding:11px 16px;font-size:0.85rem;color:#F8FAFC;font-weight:500;">
                         ${isMaior ? '<span style="font-size:0.65rem;background:rgba(139,92,246,0.25);color:#A78BFA;border-radius:4px;padding:1px 5px;margin-right:6px;">★</span>' : ''}
-                        ${cat.categoria}
+                        ${vmEsc(cat.categoria)}
                       </td>
                       <td style="padding:11px 16px;font-size:0.83rem;color:#64748B;text-align:right;">R$ ${this.formatMoney(cat.anterior)}</td>
                       <td style="padding:11px 16px;font-size:0.83rem;color:#F8FAFC;text-align:right;font-weight:600;">R$ ${this.formatMoney(cat.atual)}</td>
@@ -7585,7 +7608,7 @@ const VM = {
                         </div>
                       </td>
                       <td style="padding:11px 12px;text-align:center;">
-                        <button onclick="VM._irParaDespesasCat('${cat.categoria}',${mes},${ano})" title="Ver despesas desta categoria" style="background:rgba(248,250,252,0.04);border:1px solid rgba(248,250,252,0.1);color:#94A3B8;border-radius:6px;padding:3px 8px;cursor:pointer;font-size:0.68rem;white-space:nowrap;transition:all 0.15s;" onmouseover="this.style.borderColor='rgba(248,250,252,0.25)';this.style.color='#F8FAFC'" onmouseout="this.style.borderColor='rgba(248,250,252,0.1)';this.style.color='#94A3B8'">→ Ver</button>
+                        <button onclick="VM._irParaDespesasCat(${vmJs(cat.categoria)},${mes},${ano})" title="Ver despesas desta categoria" style="background:rgba(248,250,252,0.04);border:1px solid rgba(248,250,252,0.1);color:#94A3B8;border-radius:6px;padding:3px 8px;cursor:pointer;font-size:0.68rem;white-space:nowrap;transition:all 0.15s;" onmouseover="this.style.borderColor='rgba(248,250,252,0.25)';this.style.color='#F8FAFC'" onmouseout="this.style.borderColor='rgba(248,250,252,0.1)';this.style.color='#94A3B8'">→ Ver</button>
                       </td>
                     </tr>`
                 }).join('')}
@@ -7774,11 +7797,11 @@ const VM = {
               ${duplicatas.map(cat => `
                 <div style="background:#0F172A;border-radius:10px;padding:14px 16px;border:1px solid #F59E0B44;display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
                   <div style="flex:1;min-width:180px;">
-                    <div style="font-size:0.88rem;font-weight:700;color:#F1F5F9;">${cat.categoria}</div>
+                    <div style="font-size:0.88rem;font-weight:700;color:#F1F5F9;">${vmEsc(cat.categoria)}</div>
                     <div style="font-size:0.75rem;color:#64748B;margin-top:2px;">${cat.total_despesas} despesa${cat.total_despesas !== 1 ? 's' : ''} · R$ ${Number(cat.total_valor).toLocaleString('pt-BR', {minimumFractionDigits:2})}</div>
                     <div style="font-size:0.73rem;color:#F59E0B;margin-top:3px;">Similar a: ${cat.possiveis_duplicatas.join(', ')}</div>
                   </div>
-                  <button onclick="VM._orgMesclarModal('${cat.categoria.replace(/'/g, "\\'")}', ${JSON.stringify(cat.possiveis_duplicatas).replace(/"/g, '&quot;')})"
+                  <button onclick="VM._orgMesclarModal(${vmJs(cat.categoria)}, ${JSON.stringify(cat.possiveis_duplicatas).replace(/"/g, '&quot;')})"
                     style="padding:7px 14px;background:linear-gradient(135deg,#F59E0B,#EF4444);color:#fff;border:none;border-radius:8px;font-size:0.8rem;font-weight:600;cursor:pointer;white-space:nowrap;">
                     🔀 Mesclar
                   </button>
@@ -7812,16 +7835,16 @@ const VM = {
 
             <div id="org-lista-categorias" style="display:grid;gap:6px;max-height:450px;overflow-y:auto;">
               ${VM._orgCategorias.map(cat => `
-                <div class="org-cat-row" data-cat="${cat.categoria.replace(/"/g, '&quot;')}"
+                <div class="org-cat-row" data-cat="${vmEsc(cat.categoria)}"
                   style="background:#0F172A;border-radius:8px;padding:11px 14px;display:flex;align-items:center;gap:10px;border:1px solid #1E293B;">
-                  <input type="checkbox" class="org-cat-check" value="${cat.categoria.replace(/"/g, '&quot;')}"
+                  <input type="checkbox" class="org-cat-check" value="${vmEsc(cat.categoria)}"
                     style="width:16px;height:16px;accent-color:#8B5CF6;cursor:pointer;flex-shrink:0;">
                   <div style="flex:1;min-width:0;">
-                    <div style="font-size:0.85rem;font-weight:600;color:#F1F5F9;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${cat.categoria}</div>
+                    <div style="font-size:0.85rem;font-weight:600;color:#F1F5F9;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${vmEsc(cat.categoria)}</div>
                     <div style="font-size:0.73rem;color:#64748B;margin-top:1px;">${cat.total_despesas} despesa${cat.total_despesas !== 1 ? 's' : ''} · R$ ${Number(cat.total_valor).toLocaleString('pt-BR', {minimumFractionDigits:2})}</div>
                   </div>
                   ${cat.tem_duplicata ? `<span style="font-size:0.7rem;background:#F59E0B22;color:#F59E0B;padding:2px 7px;border-radius:10px;white-space:nowrap;">⚠️ Duplicata</span>` : ''}
-                  <button onclick="VM._orgRenomearModal('${cat.categoria.replace(/'/g, "\\'")}')"
+                  <button onclick="VM._orgRenomearModal(${vmJs(cat.categoria)})"
                     title="Renomear categoria"
                     style="padding:5px 9px;background:#1E293B;color:#94A3B8;border:1px solid #334155;border-radius:6px;font-size:0.75rem;cursor:pointer;flex-shrink:0;">
                     ✏️
@@ -7934,7 +7957,7 @@ const VM = {
         categoria_destino: destino
       })
       VM._fecharModal()
-      VM._toast(`✅ ${res.mensagem}`, '#10B981')
+      VM._toast(`✅ ${vmEsc(res.mensagem)}`, '#10B981')
       VM._orgCategorias = null
       await VM._orgCarregarHigienizacao()
     } catch(e) {
@@ -7962,7 +7985,7 @@ const VM = {
         </p>
         <div style="margin-bottom:14px;">
           <label style="font-size:0.8rem;color:#94A3B8;display:block;margin-bottom:6px;">Nome atual:</label>
-          <input type="text" value="${categoriaAtual.replace(/"/g, '&quot;')}" disabled
+          <input type="text" value="${vmEsc(categoriaAtual)}" disabled
             style="width:100%;padding:9px 12px;background:#0F172A;border:1px solid #334155;border-radius:8px;color:#64748B;font-size:0.85rem;box-sizing:border-box;">
         </div>
         <div style="margin-bottom:20px;">
@@ -7972,7 +7995,7 @@ const VM = {
         </div>
         <div style="display:flex;gap:10px;justify-content:flex-end;">
           <button onclick="VM._fecharModal()" style="padding:9px 18px;background:#334155;color:#94A3B8;border:none;border-radius:8px;font-size:0.85rem;cursor:pointer;">Cancelar</button>
-          <button onclick="VM._orgExecutarRenomear('${categoriaAtual.replace(/'/g, "\\'")}')"
+          <button onclick="VM._orgExecutarRenomear(${vmJs(categoriaAtual)})"
             style="padding:9px 18px;background:linear-gradient(135deg,#8B5CF6,#06B6D4);color:#fff;border:none;border-radius:8px;font-size:0.85rem;font-weight:600;cursor:pointer;">✅ Renomear</button>
         </div>
       </div>
@@ -7994,7 +8017,7 @@ const VM = {
         categoria_destino: novoNome
       })
       VM._fecharModal()
-      VM._toast(`✅ ${res.mensagem}`, '#10B981')
+      VM._toast(`✅ ${vmEsc(res.mensagem)}`, '#10B981')
       VM._orgCategorias = null
       await VM._orgCarregarHigienizacao()
     } catch(e) {
@@ -8032,7 +8055,7 @@ const VM = {
                 <select id="org-tag-sel" onchange="VM._orgTagPreview()"
                   style="width:100%;padding:9px 12px;background:#0F172A;border:1px solid #334155;border-radius:8px;color:#F1F5F9;font-size:0.85rem;">
                   <option value="">— selecione —</option>
-                  ${tags.map(t => `<option value="${t.id}" data-cor="${t.cor}">${t.nome} (${t.total_despesas})</option>`).join('')}
+                  ${tags.map(t => `<option value="${t.id}" data-cor="${t.cor}">${vmEsc(t.nome)} (${t.total_despesas})</option>`).join('')}
                 </select>
               </div>
 
@@ -8041,7 +8064,7 @@ const VM = {
                 <select id="org-tag-cat" onchange="VM._orgTagPreview()"
                   style="width:100%;padding:9px 12px;background:#0F172A;border:1px solid #334155;border-radius:8px;color:#F1F5F9;font-size:0.85rem;">
                   <option value="">— todas as categorias —</option>
-                  ${cats.map(c => `<option value="${c.categoria.replace(/"/g, '&quot;')}">${c.categoria} (${c.total_despesas})</option>`).join('')}
+                  ${cats.map(c => `<option value="${vmEsc(c.categoria)}">${vmEsc(c.categoria)} (${c.total_despesas})</option>`).join('')}
                 </select>
               </div>
 
@@ -8088,7 +8111,7 @@ const VM = {
                 tags.map(t => `
                   <div style="background:#0F172A;border-radius:8px;padding:10px 14px;display:flex;align-items:center;gap:10px;border:1px solid #1E293B;">
                     <span style="width:12px;height:12px;border-radius:50%;background:${t.cor};flex-shrink:0;"></span>
-                    <span style="flex:1;font-size:0.85rem;font-weight:600;color:#F1F5F9;">${t.nome}</span>
+                    <span style="flex:1;font-size:0.85rem;font-weight:600;color:#F1F5F9;">${vmEsc(t.nome)}</span>
                     <span style="font-size:0.75rem;color:#64748B;">${t.total_despesas} despesa${t.total_despesas !== 1 ? 's' : ''}</span>
                     <span style="font-size:0.75rem;color:#94A3B8;">R$ ${Number(t.total_valor).toLocaleString('pt-BR', {minimumFractionDigits:2})}</span>
                   </div>
@@ -8137,7 +8160,7 @@ const VM = {
           <div style="font-size:0.73rem;color:#64748B;margin-bottom:4px;">Amostra:</div>
           ${amostra.map(d => `
             <div style="font-size:0.75rem;color:#94A3B8;padding:2px 0;">
-              • <b style="color:#F1F5F9;">${d.descricao}</b> — ${d.categoria} — R$ ${Number(d.valor).toLocaleString('pt-BR', {minimumFractionDigits:2})}
+              • <b style="color:#F1F5F9;">${vmEsc(d.descricao)}</b> — ${vmEsc(d.categoria)} — R$ ${Number(d.valor).toLocaleString('pt-BR', {minimumFractionDigits:2})}
             </div>
           `).join('')}
         ` : ''}
@@ -8168,7 +8191,7 @@ const VM = {
 
     try {
       const res = await this.api('POST', 'organizador/aplicar-tags-lote', { tag_id: tagId, filtro })
-      VM._toast(`✅ ${res.mensagem}`, '#10B981')
+      VM._toast(`✅ ${vmEsc(res.mensagem)}`, '#10B981')
       VM._orgTags = null
       await VM._orgCarregarTags()
     } catch(e) {
@@ -8195,7 +8218,7 @@ const VM = {
 
     try {
       const res = await this.api('POST', 'organizador/remover-tags-lote', { tag_id: tagId, filtro })
-      VM._toast(`✅ ${res.mensagem}`, '#10B981')
+      VM._toast(`✅ ${vmEsc(res.mensagem)}`, '#10B981')
       VM._orgTags = null
       await VM._orgCarregarTags()
     } catch(e) {
@@ -8295,7 +8318,7 @@ const VM = {
               <div style="display:grid;gap:10px;">
                 ${grupos.map((g, i) => `
                   <div style="background:#0F172A;border-radius:8px;padding:14px;border:1px solid #F59E0B33;">
-                    <div style="font-size:0.82rem;color:#94A3B8;margin-bottom:6px;">${g.motivo}</div>
+                    <div style="font-size:0.82rem;color:#94A3B8;margin-bottom:6px;">${vmEsc(g.motivo)}</div>
                     <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;">
                       ${g.categorias.map(c => `<span style="background:#1E293B;color:#F1F5F9;padding:3px 10px;border-radius:10px;font-size:0.78rem;">${c}</span>`).join('')}
                     </div>
@@ -8322,9 +8345,9 @@ const VM = {
               <div style="display:grid;gap:8px;">
                 ${renomear.map((r) => `
                   <div style="background:#0F172A;border-radius:8px;padding:12px;border:1px solid #06B6D444;display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-                    <span style="font-size:0.82rem;color:#94A3B8;flex:1;min-width:120px;">${r.origem} → <b style="color:#06B6D4;">${r.destino}</b></span>
-                    <span style="font-size:0.73rem;color:#64748B;flex:2;">${r.motivo}</span>
-                    <button onclick="VM._orgExecutarRenomearDireto('${r.origem.replace(/'/g, "\\'")}', '${r.destino.replace(/'/g, "\\'")}')"
+                    <span style="font-size:0.82rem;color:#94A3B8;flex:1;min-width:120px;">${vmEsc(r.origem)} → <b style="color:#06B6D4;">${vmEsc(r.destino)}</b></span>
+                    <span style="font-size:0.73rem;color:#64748B;flex:2;">${vmEsc(r.motivo)}</span>
+                    <button onclick="VM._orgExecutarRenomearDireto(${vmJs(r.origem)}, ${vmJs(r.destino)})"
                       style="padding:5px 12px;background:#06B6D422;color:#06B6D4;border:1px solid #06B6D444;border-radius:6px;font-size:0.78rem;cursor:pointer;">
                       Renomear
                     </button>
@@ -8357,7 +8380,7 @@ const VM = {
         categorias_origem: categorias.filter(c => c !== destino),
         categoria_destino: destino
       })
-      VM._toast(`✅ ${res.mensagem}`, '#10B981')
+      VM._toast(`✅ ${vmEsc(res.mensagem)}`, '#10B981')
       VM._orgCategorias = null
       await VM._orgExecutarIA()
     } catch(e) {
@@ -8371,7 +8394,7 @@ const VM = {
         categoria_origem: origem,
         categoria_destino: destino
       })
-      VM._toast(`✅ ${res.mensagem}`, '#10B981')
+      VM._toast(`✅ ${vmEsc(res.mensagem)}`, '#10B981')
       VM._orgCategorias = null
       await VM._orgExecutarIA()
     } catch(e) {
@@ -8729,7 +8752,7 @@ const VM = {
       },
       options: {
         responsive: true, maintainAspectRatio: false,
-        plugins: { legend: { display: false }, tooltip: { callbacks: { label: ctx => ` ${ctx.label}: ${this.formatMoney(ctx.raw)}` } } }
+        plugins: { legend: { display: false }, tooltip: { callbacks: { label: ctx => ` ${vmEsc(ctx.label)}: ${this.formatMoney(ctx.raw)}` } } }
       }
     })
     const legEl = document.getElementById('tags-pizza-legenda')
@@ -8740,7 +8763,7 @@ const VM = {
         return `<div style="display:flex;align-items:center;gap:8px;padding:5px 0;">
           <div style="width:12px;height:12px;border-radius:3px;background:${t.cor||'#10B981'};flex-shrink:0;"></div>
           <div style="flex:1;min-width:0;">
-            <div style="font-size:0.78rem;color:#F1F5F9;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${t.nome}</div>
+            <div style="font-size:0.78rem;color:#F1F5F9;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${vmEsc(t.nome)}</div>
             <div style="font-size:0.7rem;color:#64748B;">${this.formatMoney(t.total_valor||0)} · ${pct}%</div>
           </div>
         </div>`
@@ -8980,7 +9003,7 @@ const VM = {
     btn.disabled = true
     try {
       await this.api('POST', 'tags', { nome, cor })
-      this.toast(`Tag "${nome}" criada! 🏷️`)
+      this.toast(`Tag "${vmEsc(nome)}" criada! 🏷️`)
       this.closeModal()
       this.carregarTags()
     } catch (e) {
@@ -9000,7 +9023,7 @@ const VM = {
           </div>
           <div class="form-group">
             <label class="form-label">Nome</label>
-            <input type="text" id="edit-tag-nome" class="form-input" value="${nome}" maxlength="30" autofocus>
+            <input type="text" id="edit-tag-nome" class="form-input" value="${vmEsc(nome)}" maxlength="30" autofocus>
           </div>
           <div class="form-group">
             <label class="form-label">Cor</label>
@@ -9037,11 +9060,11 @@ const VM = {
   },
 
   async excluirTag(id, nome) {
-    const ok = await this.vmConfirm(`Excluir a tag <strong>"${nome}"</strong>? As despesas vinculadas não serão apagadas.`, { titulo: 'Excluir Tag', corBotao: '#ef4444', textoBotao: 'Excluir', icone: '🏷️' })
+    const ok = await this.vmConfirm(`Excluir a tag <strong>"${vmEsc(nome)}"</strong>? As despesas vinculadas não serão apagadas.`, { titulo: 'Excluir Tag', corBotao: '#ef4444', textoBotao: 'Excluir', icone: '🏷️' })
     if (!ok) return
     try {
       await this.api('DELETE', `tags/${id}`)
-      this.toast(`Tag "${nome}" removida`)
+      this.toast(`Tag "${vmEsc(nome)}" removida`)
       this.carregarTags()
     } catch (e) {
       this.toast(e.response?.data?.error || 'Erro ao excluir', 'error')
@@ -9141,7 +9164,7 @@ const VM = {
     const { despesas, tagsUsuario, sugestoes } = this._semTagState
 
     const opcoesDropdown = tagsUsuario.map(t =>
-      `<option value="${t.id}" data-nome="${t.nome.replace(/"/g,'&quot;')}" data-nova="0">${t.nome}</option>`
+      `<option value="${t.id}" data-nome="${vmEsc(t.nome)}" data-nova="0">${vmEsc(t.nome)}</option>`
     ).join('')
 
     const mesesPT = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez']
@@ -9168,8 +9191,8 @@ const VM = {
             <div style="background:rgba(30,41,59,0.7);border:1px solid rgba(255,255,255,0.07);border-radius:12px;padding:12px 14px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;" id="sem-tag-row-${d.id}">
               <!-- Info da despesa -->
               <div style="flex:1;min-width:180px;">
-                <div style="font-size:0.88rem;font-weight:600;color:#F1F5F9;">${d.descricao}${parcStr}</div>
-                <div style="font-size:0.75rem;color:#64748B;margin-top:2px;">${dataFmt} · ${d.categoria} · <span style="color:#F43F5E;">R$ ${this.formatMoney(d.valor)}</span></div>
+                <div style="font-size:0.88rem;font-weight:600;color:#F1F5F9;">${vmEsc(d.descricao)}${parcStr}</div>
+                <div style="font-size:0.75rem;color:#64748B;margin-top:2px;">${dataFmt} · ${vmEsc(d.categoria)} · <span style="color:#F43F5E;">R$ ${this.formatMoney(d.valor)}</span></div>
               </div>
               <!-- Tag sugerida pela IA (se houver) -->
               ${tagSelecionadaHTML}
@@ -9182,7 +9205,7 @@ const VM = {
                   ${opcoesDropdown}
                 </select>
                 <!-- Botão IA individual -->
-                <button onclick="VM._sugerirIAIndividual(${d.id}, '${d.descricao.replace(/'/g,"\\'")}', '${(d.categoria||'').replace(/'/g,"\\'")}', this)"
+                <button onclick="VM._sugerirIAIndividual(${d.id}, ${vmJs(d.descricao)}, ${vmJs((d.categoria||''))}, this)"
                   title="IA sugerir tag"
                   style="background:rgba(124,58,237,0.15);border:1px solid rgba(124,58,237,0.3);color:#A78BFA;border-radius:8px;width:32px;height:32px;cursor:pointer;font-size:0.8rem;display:flex;align-items:center;justify-content:center;flex-shrink:0;"
                   onmouseover="this.style.background='rgba(124,58,237,0.3)'" onmouseout="this.style.background='rgba(124,58,237,0.15)'">
@@ -9386,7 +9409,7 @@ const VM = {
             <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.07);border-radius:10px;padding:12px 14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;" id="hig-linha-${i}">
               <input type="checkbox" id="hig-chk-${i}" ${temSug?'checked':''} style="accent-color:#818CF8;width:16px;height:16px;flex-shrink:0;cursor:pointer;">
               <div style="flex:1;min-width:160px;">
-                <div style="font-size:0.85rem;font-weight:600;color:#f1f5f9;">${d.descricao}</div>
+                <div style="font-size:0.85rem;font-weight:600;color:#f1f5f9;">${vmEsc(d.descricao)}</div>
                 <div style="display:flex;align-items:center;gap:6px;margin-top:3px;flex-wrap:wrap;">
                   <span style="font-size:0.7rem;color:#64748B;">R$ ${fmtBRL(d.valor)} · ${d.data} · ${fontePill}</span>
                   ${isNova ? `<span style="font-size:0.65rem;background:rgba(251,191,36,0.15);color:#fbbf24;border:1px solid rgba(251,191,36,0.3);padding:1px 7px;border-radius:10px;font-weight:700;">✨ Nova categoria</span>` : ''}
@@ -9651,18 +9674,18 @@ const VM = {
                 <!-- Tag A -->
                 <div style="display:flex;align-items:center;gap:6px;background:${s.tag_a.cor}18;border:1px solid ${s.tag_a.cor}44;border-radius:8px;padding:6px 10px;cursor:pointer;flex:1;min-width:100px;"
                   onclick="VM._selecionarDestMescla(${i}, ${s.tag_a.id}, this)"
-                  id="opt-a-${i}" data-tag-id="${s.tag_a.id}" data-tag-nome="${s.tag_a.nome.replace(/"/g,'&quot;')}">
+                  id="opt-a-${i}" data-tag-id="${s.tag_a.id}" data-tag-nome="${vmEsc(s.tag_a.nome)}">
                   <div style="width:10px;height:10px;border-radius:3px;background:${s.tag_a.cor};flex-shrink:0;"></div>
-                  <span style="color:#F1F5F9;font-size:0.85rem;font-weight:600;">${s.tag_a.nome}</span>
+                  <span style="color:#F1F5F9;font-size:0.85rem;font-weight:600;">${vmEsc(s.tag_a.nome)}</span>
                   <span style="color:#64748B;font-size:0.72rem;margin-left:auto;">${s.tag_a.uso} uso${s.tag_a.uso !== 1 ? 's' : ''}</span>
                 </div>
                 <div style="color:#64748B;font-size:0.8rem;flex-shrink:0;">⇄</div>
                 <!-- Tag B -->
                 <div style="display:flex;align-items:center;gap:6px;background:${s.tag_b.cor}18;border:1px solid ${s.tag_b.cor}44;border-radius:8px;padding:6px 10px;cursor:pointer;flex:1;min-width:100px;"
                   onclick="VM._selecionarDestMescla(${i}, ${s.tag_b.id}, this)"
-                  id="opt-b-${i}" data-tag-id="${s.tag_b.id}" data-tag-nome="${s.tag_b.nome.replace(/"/g,'&quot;')}">
+                  id="opt-b-${i}" data-tag-id="${s.tag_b.id}" data-tag-nome="${vmEsc(s.tag_b.nome)}">
                   <div style="width:10px;height:10px;border-radius:3px;background:${s.tag_b.cor};flex-shrink:0;"></div>
-                  <span style="color:#F1F5F9;font-size:0.85rem;font-weight:600;">${s.tag_b.nome}</span>
+                  <span style="color:#F1F5F9;font-size:0.85rem;font-weight:600;">${vmEsc(s.tag_b.nome)}</span>
                   <span style="color:#64748B;font-size:0.72rem;margin-left:auto;">${s.tag_b.uso} uso${s.tag_b.uso !== 1 ? 's' : ''}</span>
                 </div>
               </div>
@@ -9918,7 +9941,7 @@ const VM = {
               <!-- Header do cartão -->
               <div style="padding:14px 18px;border-bottom:1px solid rgba(255,255,255,0.06);display:flex;align-items:center;gap:10px;">
                 <div style="width:10px;height:10px;border-radius:50%;background:${items[0].cartao_cor || '#10B981'};"></div>
-                <span style="font-weight:700;color:#F8FAFC;font-size:0.92rem;">${cartaoNome}</span>
+                <span style="font-weight:700;color:#F8FAFC;font-size:0.92rem;">${vmEsc(cartaoNome)}</span>
                 <span style="margin-left:auto;background:rgba(244,63,94,0.15);color:#F43F5E;font-size:0.72rem;padding:2px 8px;border-radius:20px;font-weight:700;">${items.length} alerta${items.length > 1 ? 's' : ''}</span>
               </div>
               <!-- Alertas do cartão -->
@@ -9930,11 +9953,11 @@ const VM = {
                       <div style="font-size:1.4rem;flex-shrink:0;margin-top:2px;">${cfg.icon}</div>
                       <div style="flex:1;">
                         <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;">
-                          <span style="font-size:0.82rem;font-weight:700;color:${cfg.cor};background:${cfg.cor}18;border:1px solid ${cfg.cor}30;border-radius:6px;padding:2px 8px;">${cfg.label}</span>
+                          <span style="font-size:0.82rem;font-weight:700;color:${cfg.cor};background:${cfg.cor}18;border:1px solid ${cfg.cor}30;border-radius:6px;padding:2px 8px;">${vmEsc(cfg.label)}</span>
                           <span style="font-size:0.7rem;color:#475569;">${new Date(a.created_at).toLocaleDateString('pt-BR')}</span>
                         </div>
-                        <div style="font-size:0.87rem;font-weight:600;color:#F8FAFC;margin-bottom:3px;">${a.titulo}</div>
-                        <div style="font-size:0.8rem;color:#94A3B8;line-height:1.4;">${a.mensagem}</div>
+                        <div style="font-size:0.87rem;font-weight:600;color:#F8FAFC;margin-bottom:3px;">${vmEsc(a.titulo)}</div>
+                        <div style="font-size:0.8rem;color:#94A3B8;line-height:1.4;">${vmEsc(a.mensagem)}</div>
                       </div>
                       <button onclick="VM.marcarAlertaLido(${a.id})" title="Marcar como lido"
                         style="background:rgba(16,185,129,0.1);border:1px solid rgba(16,185,129,0.2);color:#10B981;border-radius:8px;padding:6px 10px;cursor:pointer;font-size:0.72rem;flex-shrink:0;white-space:nowrap;">
@@ -10133,7 +10156,7 @@ const VM = {
           ${top_categorias.length > 0 ? top_categorias.map((c, i) => `
             <div style="display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid rgba(255,255,255,0.05);">
               <div style="width:24px;height:24px;border-radius:50%;background:rgba(255,107,107,0.15);display:flex;align-items:center;justify-content:center;font-size:0.7rem;font-weight:700;color:#ff6b6b;flex-shrink:0;">${i+1}</div>
-              <div style="flex:1;font-size:0.85rem;color:#f1f5f9;">${c.categoria || 'Sem categoria'}</div>
+              <div style="flex:1;font-size:0.85rem;color:#f1f5f9;">${vmEsc(c.categoria || 'Sem categoria')}</div>
               <div style="font-size:0.8rem;color:#94A3B8;">${c.qtd}x</div>
               <div style="font-weight:700;color:#ff6b6b;font-size:0.9rem;">${this.formatMoney(c.total)}</div>
             </div>
@@ -10298,7 +10321,7 @@ const VM = {
           <div style="display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid rgba(255,255,255,0.04);">
             <div style="width:22px;height:22px;border-radius:6px;background:${t.cor||'#10B981'}22;border:2px solid ${t.cor||'#10B981'};display:flex;align-items:center;justify-content:center;font-size:0.65rem;font-weight:800;color:${t.cor||'#10B981'};flex-shrink:0;">${i+1}</div>
             <div style="flex:1;min-width:0;">
-              <div style="font-size:0.84rem;color:#f1f5f9;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${t.nome}</div>
+              <div style="font-size:0.84rem;color:#f1f5f9;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${vmEsc(t.nome)}</div>
               <div style="height:4px;background:rgba(255,255,255,0.06);border-radius:2px;margin-top:5px;overflow:hidden;">
                 <div style="height:100%;width:${pct}%;background:${t.cor||'#10B981'};border-radius:2px;"></div>
               </div>
@@ -10353,7 +10376,7 @@ const VM = {
       if (!window.jspdf) {
         await new Promise((resolve, reject) => {
           const s = document.createElement('script')
-          s.src = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'
+          s.src = '/static/vendor/jspdf.umd.min.js'
           s.onload = resolve; s.onerror = reject
           document.head.appendChild(s)
         })
@@ -10858,10 +10881,10 @@ const VM = {
         <div class="card" style="margin-bottom:20px;">
           <div style="display:flex;align-items:center;gap:20px;margin-bottom:24px;">
             <div style="width:72px;height:72px;background:${p.avatar_color || '#2FBF71'};border-radius:20px;display:flex;align-items:center;justify-content:center;font-size:1.8rem;font-weight:700;">
-              ${(p.nome || 'U').split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase()}
+              ${vmEsc((p.nome || 'U').split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase())}
             </div>
             <div style="flex:1;">
-              <div style="font-size:1.3rem;font-weight:700;">${p.nome || '-'}</div>
+              <div style="font-size:1.3rem;font-weight:700;">${vmEsc(p.nome || '-')}</div>
               <div style="color:var(--terminal-ink-soft);font-size:0.9rem;">${p.email || '-'}</div>
               <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;">
                 <span class="badge" style="background:${planoColors[p.plano]||'#888'}22;color:${planoColors[p.plano]||'#888'};border:1px solid ${planoColors[p.plano]||'#888'}44;font-size:0.8rem;padding:5px 14px;">
@@ -11002,7 +11025,7 @@ const VM = {
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
               <div class="form-group" style="grid-column:1/-1;">
                 <label class="form-label">Nome completo *</label>
-                <input type="text" id="p-nome" class="form-input" value="${p.nome||''}" required>
+                <input type="text" id="p-nome" class="form-input" value="${vmEsc(p.nome||'')}" required>
               </div>
               <div class="form-group">
                 <label class="form-label">Profissão</label>
@@ -11282,7 +11305,7 @@ const VM = {
               <div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;position:relative;">
                 ${i > 0 ? `<div style="position:absolute;left:-50%;top:16px;width:100%;height:2px;background:${i < 1 ? 'rgba(16,185,129,0.8)' : 'rgba(255,255,255,0.08)'};z-index:0;transition:all 0.4s;" id="ob-line-${i}"></div>` : ''}
                 <div id="ob-step-dot-${i+1}" style="width:32px;height:32px;border-radius:50%;background:${i===0 ? 'linear-gradient(135deg,#10B981,#059669)' : 'rgba(255,255,255,0.06)'};border:2px solid ${i===0 ? '#10B981' : 'rgba(255,255,255,0.1)'};display:flex;align-items:center;justify-content:center;font-size:0.9rem;z-index:1;position:relative;transition:all 0.4s;">${s.icon}</div>
-                <span id="ob-step-label-${i+1}" style="font-size:0.65rem;color:${i===0 ? '#10B981' : '#334155'};font-weight:${i===0 ? '700' : '400'};transition:all 0.4s;">${s.label}</span>
+                <span id="ob-step-label-${i+1}" style="font-size:0.65rem;color:${i===0 ? '#10B981' : '#334155'};font-weight:${i===0 ? '700' : '400'};transition:all 0.4s;">${vmEsc(s.label)}</span>
               </div>
             `).join('')}
           </div>
@@ -11342,7 +11365,7 @@ const VM = {
     const steps = {
       1: {
         icon: '👋',
-        titulo: `Olá, ${this.user?.nome?.split(' ')[0] || 'seja bem-vindo'}!`,
+        titulo: `Olá, ${vmEsc(this.user?.nome?.split(' ')[0] || 'seja bem-vindo')}!`,
         subtitulo: 'Antes de começar, queremos entender melhor sua situação financeira para oferecer insights personalizados.',
         html: `
           <div class="form-group">
@@ -11570,7 +11593,7 @@ const VM = {
       <div style="display:flex;align-items:flex-start;gap:16px;margin-bottom:28px;">
         <div style="width:52px;height:52px;background:linear-gradient(135deg,rgba(16,185,129,0.2),rgba(16,185,129,0.05));border:1.5px solid rgba(16,185,129,0.3);border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:1.6rem;flex-shrink:0;">${s.icon}</div>
         <div>
-          <h2 style="font-size:1.2rem;font-weight:800;color:#F8FAFC;margin-bottom:5px;letter-spacing:-0.3px;">${s.titulo}</h2>
+          <h2 style="font-size:1.2rem;font-weight:800;color:#F8FAFC;margin-bottom:5px;letter-spacing:-0.3px;">${vmEsc(s.titulo)}</h2>
           <p style="color:#64748B;font-size:0.84rem;line-height:1.5;margin:0;">${s.subtitulo}</p>
         </div>
       </div>
@@ -11778,7 +11801,7 @@ const VM = {
           </div>
 
           <h1 style="font-size:1.8rem;font-weight:800;color:#F8FAFC;margin-bottom:12px;letter-spacing:-0.5px;">
-            Tudo pronto, <span style="background:linear-gradient(135deg,#10B981,#34D399);-webkit-background-clip:text;-webkit-text-fill-color:transparent;">${nome}!</span>
+            Tudo pronto, <span style="background:linear-gradient(135deg,#10B981,#34D399);-webkit-background-clip:text;-webkit-text-fill-color:transparent;">${vmEsc(nome)}!</span>
           </h1>
           <p style="color:#64748B;font-size:0.92rem;line-height:1.7;margin-bottom:32px;max-width:380px;margin-left:auto;margin-right:auto;">
             Seu perfil foi configurado. O VerdeMais agora pode te dar insights personalizados e um plano financeiro real.
@@ -11932,7 +11955,7 @@ const VM = {
             return `
               <div style="display:flex;align-items:center;gap:12px;padding:12px 14px;background:rgba(255,255,255,0.02);border-radius:10px;border:1px solid rgba(255,255,255,0.06);">
                 <div style="flex:1;min-width:0;">
-                  <div style="font-size:0.88rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${cp.descricao}</div>
+                  <div style="font-size:0.88rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${vmEsc(cp.descricao)}</div>
                   <div style="display:flex;gap:8px;align-items:center;margin-top:4px;flex-wrap:wrap;">
                     ${parcelaLabel} ${statusLabel}
                     <span style="color:var(--terminal-ink-soft);font-size:0.72rem;">${dataFmt}</span>
@@ -11943,15 +11966,15 @@ const VM = {
                   ${isParcelada ? `<div style="font-size:0.7rem;color:var(--terminal-ink-soft);">Total: ${this.formatMoney(cp.valor_total_compra)}</div>` : ''}
                 </div>
                 <div style="display:flex;flex-direction:column;gap:6px;flex-shrink:0;">
-                  <button onclick="VM._editarCompraParcelada(${groupParam}, '${(cp.descricao||'').replace(/'/g,"\'")}', ${cp.valor_parcela})"
+                  <button onclick="VM._editarCompraParcelada(${groupParam}, ${vmJs(cp.descricao||'')}, ${cp.valor_parcela})"
                     style="background:rgba(16,185,129,0.12);color:#10B981;border:1px solid rgba(16,185,129,0.25);border-radius:8px;padding:5px 10px;cursor:pointer;font-size:0.75rem;white-space:nowrap;">
                     <i class="fas fa-edit"></i> Editar
                   </button>
-                  <button onclick="VM._editarTagsCompra(${groupParam}, '${(cp.descricao||'').replace(/'/g,"\'")}')"
+                  <button onclick="VM._editarTagsCompra(${groupParam}, ${vmJs(cp.descricao||'')})"
                     style="background:rgba(99,102,241,0.12);color:#818CF8;border:1px solid rgba(99,102,241,0.25);border-radius:8px;padding:5px 10px;cursor:pointer;font-size:0.75rem;white-space:nowrap;">
                     Tags
                   </button>
-                  <button onclick="VM._confirmarExcluirGrupo(${groupParam}, '${(cp.descricao||'').replace(/'/g,"\'")}')"
+                  <button onclick="VM._confirmarExcluirGrupo(${groupParam}, ${vmJs(cp.descricao||'')})"
                     style="background:rgba(255,80,80,0.12);color:#ff6b6b;border:1px solid rgba(255,80,80,0.25);border-radius:8px;padding:5px 10px;cursor:pointer;font-size:0.75rem;white-space:nowrap;">
                     Excluir
                   </button>
@@ -11981,7 +12004,7 @@ const VM = {
         </div>
         <div style="margin-bottom:14px;">
           <label style="color:#94A3B8;font-size:0.78rem;font-weight:600;display:block;margin-bottom:5px;">Descrição</label>
-          <input id="ec-desc" type="text" value="${descricao}" style="width:100%;padding:9px 12px;background:#0f172a;border:1px solid rgba(255,255,255,0.1);border-radius:9px;color:#f1f5f9;font-size:0.85rem;box-sizing:border-box;">
+          <input id="ec-desc" type="text" value="${vmEsc(descricao)}" style="width:100%;padding:9px 12px;background:#0f172a;border:1px solid rgba(255,255,255,0.1);border-radius:9px;color:#f1f5f9;font-size:0.85rem;box-sizing:border-box;">
         </div>
         <div style="margin-bottom:18px;">
           <label style="color:#94A3B8;font-size:0.78rem;font-weight:600;display:block;margin-bottom:5px;">Valor da Parcela (R$) — apenas pendentes serão alteradas</label>
@@ -12039,13 +12062,13 @@ const VM = {
     modal.innerHTML = `
       <div style="background:#1e293b;border:1px solid rgba(255,255,255,0.1);border-radius:16px;padding:24px;width:100%;max-width:420px;">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
-          <h3 style="color:#f1f5f9;font-size:1rem;font-weight:700;margin:0;">Tags: ${descricao}</h3>
+          <h3 style="color:#f1f5f9;font-size:1rem;font-weight:700;margin:0;">Tags: ${vmEsc(descricao)}</h3>
           <button onclick="document.getElementById('modal-tags-compra').remove()" style="background:none;border:none;color:#64748B;font-size:1.3rem;cursor:pointer;">x</button>
         </div>
         <div id="tags-compra-chips" style="display:flex;flex-wrap:wrap;gap:6px;padding:10px;background:rgba(15,23,42,0.4);border:1px solid rgba(255,255,255,0.08);border-radius:10px;min-height:40px;margin-bottom:16px;">
           ${tagsDisponiveis.map(t => {
             const sel = tagsAtuais.some(ta => ta.id === t.id)
-            return `<span data-tag-id="${t.id}" data-tag-cor="${t.cor}" data-tag-selected="${sel ? '1' : '0'}" onclick="VM._toggleTag(this)" style="display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:20px;font-size:0.75rem;cursor:pointer;border:1.5px solid ${sel ? t.cor : 'rgba(255,255,255,0.1)'};background:${sel ? t.cor+'22' : 'transparent'};color:${sel ? t.cor : '#94A3B8'};transition:all 0.15s;user-select:none;"><span style="width:7px;height:7px;border-radius:50%;background:${t.cor};flex-shrink:0;"></span>${t.nome}</span>`
+            return `<span data-tag-id="${t.id}" data-tag-cor="${t.cor}" data-tag-selected="${sel ? '1' : '0'}" onclick="VM._toggleTag(this)" style="display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:20px;font-size:0.75rem;cursor:pointer;border:1.5px solid ${sel ? t.cor : 'rgba(255,255,255,0.1)'};background:${sel ? t.cor+'22' : 'transparent'};color:${sel ? t.cor : '#94A3B8'};transition:all 0.15s;user-select:none;"><span style="width:7px;height:7px;border-radius:50%;background:${t.cor};flex-shrink:0;"></span>${vmEsc(t.nome)}</span>`
           }).join('')}
         </div>
         <div style="display:flex;gap:10px;">
@@ -12077,11 +12100,11 @@ const VM = {
       this.toast('Esta compra não possui grupo — use o botão de excluir na fatura.', 'error')
       return
     }
-    const ok = await this.vmConfirm(`Excluir a compra <strong>"${descricao}"</strong> e <strong>TODAS</strong> as suas parcelas (passadas, presentes e futuras)?<br><br>Essa ação não pode ser desfeita.`, { titulo: 'Excluir Compra Parcelada', corBotao: '#ef4444', textoBotao: 'Excluir Tudo', icone: '⛔' })
+    const ok = await this.vmConfirm(`Excluir a compra <strong>"${vmEsc(descricao)}"</strong> e <strong>TODAS</strong> as suas parcelas (passadas, presentes e futuras)?<br><br>Essa ação não pode ser desfeita.`, { titulo: 'Excluir Compra Parcelada', corBotao: '#ef4444', textoBotao: 'Excluir Tudo', icone: '⛔' })
     if (!ok) return
     try {
       await this.api('DELETE', `cartoes/compras/${groupId}`)
-      this.toast(`✅ Compra "${descricao}" e todas as parcelas foram excluídas!`)
+      this.toast(`✅ Compra "${vmEsc(descricao)}" e todas as parcelas foram excluídas!`)
       // Recarregar a lista do cartão selecionado
       const sel = document.getElementById('gc-cartao-select')
       if (sel && sel.value) await this._carregarComprasParaGerenciar(sel.value)
@@ -12153,17 +12176,17 @@ const VM = {
             const corCartao = c.cor || '#2FBF71'
             return `
               <div class="tf-credit-card" style="--card-color:${corCartao};"
-                   onclick="VM.abrirFaturaCartao(${c.id}, '${nomeSeguro}', '${corCartao}', ${c.dia_fechamento || 0})">
+                   onclick="VM.abrirFaturaCartao(${c.id}, ${vmJs(c.nome)}, '${corCartao}', ${c.dia_fechamento || 0})">
                 <div class="tf-credit-card__head">
                   <div>
                     <span class="tf-credit-card__name">${this.escapeHtml(c.nome || 'Cartão')}</span>
                     ${c.apelido ? '<span class="td-chip" style="margin-top:7px;color:#6EA8FE;background:rgba(110,168,254,.1);border-color:rgba(110,168,254,.25);">"' + this.escapeHtml(c.apelido) + '"</span>' : ''}
-                    <div class="tf-credit-card__sub" style="margin-top:8px;">${bandeiras[c.bandeira] || c.bandeira || '💳 Cartão'} • ${this.escapeHtml(c.banco || 'Banco')}${c.tipo_cartao === 'PJ' ? ' <span class=\"td-chip\" style=\"color:#a78bfa;background:rgba(139,92,246,.11);border-color:rgba(139,92,246,.28);\">PJ</span>' : ''}</div>
+                    <div class="tf-credit-card__sub" style="margin-top:8px;">${vmEsc(bandeiras[c.bandeira] || c.bandeira || '💳 Cartão')} • ${this.escapeHtml(c.banco || 'Banco')}${c.tipo_cartao === 'PJ' ? ' <span class=\"td-chip\" style=\"color:#a78bfa;background:rgba(139,92,246,.11);border-color:rgba(139,92,246,.28);\">PJ</span>' : ''}</div>
                     ${c.ultimos_digitos ? '<div class="tf-credit-card__number">•••• ' + this.escapeHtml(c.ultimos_digitos) + '</div>' : ''}
                   </div>
                   <div style="display:flex;gap:6px;flex-direction:column;align-items:flex-end;" onclick="event.stopPropagation()">
                     <div class="tf-inline-actions">
-                      <button onclick="VM.modalLimitesCategoria(${c.id},'${nomeSeguro}')" class="btn-secondary" style="padding:5px 8px;font-size:0.75rem;" title="Limites por categoria"><i class="fas fa-tags"></i></button>
+                      <button onclick="VM.modalLimitesCategoria(${c.id},${vmJs(c.nome)})" class="btn-secondary" style="padding:5px 8px;font-size:0.75rem;" title="Limites por categoria"><i class="fas fa-tags"></i></button>
                       <button onclick="VM.modalCartao(${JSON.stringify({...c, apelido: c.apelido||''}).replace(/&quot;/g,'"').replace(/"/g,'&quot;')})" class="btn-success"><i class="fas fa-edit"></i></button>
                       <button onclick="VM.deleteCartao(${c.id})" class="btn-danger"><i class="fas fa-trash"></i></button>
                     </div>
@@ -12269,7 +12292,7 @@ const VM = {
               <div style="display:flex;align-items:center;gap:12px;">
                 <div style="width:10px;height:10px;border-radius:50%;background:${cor || '#2FBF71'};"></div>
                 <div>
-                  <div style="font-size:1.05rem;font-weight:700;">💳 ${nomeCartao}</div>
+                  <div style="font-size:1.05rem;font-weight:700;">💳 ${vmEsc(nomeCartao)}</div>
                   <div style="font-size:0.75rem;color:var(--terminal-ink-soft);">Extrato bancário</div>
                 </div>
               </div>
@@ -12345,7 +12368,7 @@ const VM = {
           </div>
           <div style="background:${sc.bg};border-radius:12px;padding:14px;text-align:center;border:1px solid ${sc.color}40;">
             <div style="font-size:0.7rem;color:var(--terminal-ink-soft);margin-bottom:6px;">STATUS</div>
-            <div style="font-size:0.85rem;font-weight:700;color:${sc.color};">${sc.label}</div>
+            <div style="font-size:0.85rem;font-weight:700;color:${sc.color};">${vmEsc(sc.label)}</div>
             <div style="font-size:0.68rem;color:var(--terminal-ink-soft);margin-top:2px;">Vence: ${fatura.data_vencimento ? this.formatDate(fatura.data_vencimento) : '—'}</div>
           </div>
         </div>
@@ -12412,11 +12435,11 @@ const VM = {
           return `
             <div style="display:flex;align-items:center;gap:12px;padding:12px 14px;background:rgba(255,255,255,0.02);border-radius:10px;margin-bottom:2px;border-left:3px solid ${sColor};">
               <div style="width:34px;height:34px;background:rgba(255,255,255,0.05);border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:0.95rem;flex-shrink:0;">
-                ${this._catIcon(l.categoria)}
+                ${vmEsc(this._catIcon(l.categoria))}
               </div>
               <div style="flex:1;min-width:0;">
                 <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
-                  <span style="font-size:0.87rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:200px;">${descSemParcela}</span>
+                  <span style="font-size:0.87rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:200px;">${vmEsc(descSemParcela)}</span>
                   ${parcelaInfo}
                 </div>
                 <div style="display:flex;gap:6px;align-items:center;margin-top:3px;flex-wrap:wrap;">
@@ -12430,7 +12453,7 @@ const VM = {
               </div>
               <div style="display:flex;flex-direction:column;gap:3px;flex-shrink:0;" onclick="event.stopPropagation()">
                 ${!isPago ? `<button onclick="VM._pagarCharge(${l.id})" style="background:rgba(47,191,113,0.12);color:#2FBF71;border:1px solid rgba(47,191,113,0.25);border-radius:5px;padding:3px 7px;cursor:pointer;font-size:0.68rem;white-space:nowrap;">Pagar</button>` : ''}
-                <button onclick="VM._contestarCharge(${l.id},'${descSemParcela.replace(/'/g,"\\'")}',${l.valor})" style="background:rgba(255,196,0,0.1);color:#ffc400;border:1px solid rgba(255,196,0,0.25);border-radius:5px;padding:3px 7px;cursor:pointer;font-size:0.68rem;" title="Contestar lançamento"><i class="fas fa-flag"></i></button>
+                <button onclick="VM._contestarCharge(${l.id},${vmJs(descSemParcela)},${l.valor})" style="background:rgba(255,196,0,0.1);color:#ffc400;border:1px solid rgba(255,196,0,0.25);border-radius:5px;padding:3px 7px;cursor:pointer;font-size:0.68rem;" title="Contestar lançamento"><i class="fas fa-flag"></i></button>
                 <button onclick="VM._excluirCharge(${l.id})" style="background:rgba(255,80,80,0.1);color:#ff6b6b;border:1px solid rgba(255,80,80,0.2);border-radius:5px;padding:3px 7px;cursor:pointer;font-size:0.68rem;"><i class="fas fa-trash"></i></button>
               </div>
             </div>
@@ -12453,7 +12476,7 @@ const VM = {
             const g = grupoCats[cat]
             listaHtml += `
               <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 4px 4px;font-size:0.72rem;font-weight:700;color:var(--terminal-ink-soft);letter-spacing:0.5px;text-transform:uppercase;border-bottom:1px solid rgba(255,255,255,0.04);margin-top:8px;">
-                <span>${this._catIcon(cat)} ${cat}</span>
+                <span>${this._catIcon(cat)} ${vmEsc(cat)}</span>
                 <span style="color:#aaa;">${this.formatMoney(g.total)}</span>
               </div>
             `
@@ -12695,7 +12718,7 @@ const VM = {
             <button onclick="VM.closeModal()" style="background:none;border:none;color:var(--terminal-ink-soft);font-size:1.2rem;cursor:pointer;">✕</button>
           </div>
           <div style="padding:12px 14px;background:rgba(255,255,255,0.03);border-radius:10px;margin-bottom:16px;border:1px solid rgba(255,255,255,0.06);">
-            <div style="font-size:0.82rem;font-weight:600;">${descricao}</div>
+            <div style="font-size:0.82rem;font-weight:600;">${vmEsc(descricao)}</div>
             <div style="font-size:0.75rem;color:#ff6b6b;font-weight:700;margin-top:4px;">${this.formatMoney(valor)}</div>
           </div>
           <form id="contest-form">
@@ -12759,7 +12782,7 @@ const VM = {
     w.document.write('<html><body style="font-family:Arial;text-align:center;padding:40px;color:var(--terminal-line);"><p>⏳ Gerando fatura...</p></body></html>')
     try {
       const resp = await fetch(`/api/cartoes/${cartaoId}/fatura-pdf?mes=${mes}&ano=${ano}`, {
-        headers: { 'Authorization': `Bearer ${this.token || ''}` }
+        credentials: 'same-origin'
       })
       const html = await resp.text()
       w.document.open()
@@ -12789,10 +12812,10 @@ const VM = {
         return `
           <div style="padding:10px 12px;background:rgba(255,255,255,0.03);border-radius:10px;margin-bottom:8px;border:1px solid rgba(255,255,255,0.06);">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-              <span style="font-size:0.85rem;font-weight:600;">${this._catIcon(l.categoria)} ${l.categoria}</span>
+              <span style="font-size:0.85rem;font-weight:600;">${vmEsc(this._catIcon(l.categoria))} ${vmEsc(l.categoria)}</span>
               <div style="display:flex;gap:6px;align-items:center;">
                 <span style="font-size:0.75rem;color:${cor};">${this.formatMoney(l.gasto_mes)} / ${this.formatMoney(l.limite_mensal)}</span>
-                <button onclick="VM._removerLimiteCategoria(${cartaoId},'${l.categoria}')" style="background:rgba(255,80,80,0.1);color:#ff6b6b;border:1px solid rgba(255,80,80,0.2);border-radius:5px;padding:2px 7px;cursor:pointer;font-size:0.7rem;"><i class="fas fa-trash"></i></button>
+                <button onclick="VM._removerLimiteCategoria(${cartaoId},${vmJs(l.categoria)})" style="background:rgba(255,80,80,0.1);color:#ff6b6b;border:1px solid rgba(255,80,80,0.2);border-radius:5px;padding:2px 7px;cursor:pointer;font-size:0.7rem;"><i class="fas fa-trash"></i></button>
               </div>
             </div>
             <div style="background:rgba(255,255,255,0.06);border-radius:50px;height:6px;overflow:hidden;">
@@ -12810,7 +12833,7 @@ const VM = {
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
             <div>
               <h3 style="font-size:1.05rem;font-weight:700;">🏷️ Limites por Categoria</h3>
-              <div style="font-size:0.75rem;color:var(--terminal-ink-soft);margin-top:2px;">${nomeCartao}</div>
+              <div style="font-size:0.75rem;color:var(--terminal-ink-soft);margin-top:2px;">${vmEsc(nomeCartao)}</div>
             </div>
             <button onclick="VM.closeModal()" style="background:none;border:none;color:var(--terminal-ink-soft);font-size:1.2rem;cursor:pointer;">✕</button>
           </div>
@@ -12866,10 +12889,10 @@ const VM = {
             const cor = l.status === 'estourado' ? '#ff6b6b' : l.status === 'atencao' ? '#ffc400' : '#2FBF71'
             return `<div style="padding:10px 12px;background:rgba(255,255,255,0.03);border-radius:10px;margin-bottom:8px;border:1px solid rgba(255,255,255,0.06);">
               <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-                <span style="font-size:0.85rem;font-weight:600;">${this._catIcon(l.categoria)} ${l.categoria}</span>
+                <span style="font-size:0.85rem;font-weight:600;">${vmEsc(this._catIcon(l.categoria))} ${vmEsc(l.categoria)}</span>
                 <div style="display:flex;gap:6px;align-items:center;">
                   <span style="font-size:0.75rem;color:${cor};">${this.formatMoney(l.gasto_mes)} / ${this.formatMoney(l.limite_mensal)}</span>
-                  <button onclick="VM._removerLimiteCategoria(${cartaoId},'${l.categoria}')" style="background:rgba(255,80,80,0.1);color:#ff6b6b;border:1px solid rgba(255,80,80,0.2);border-radius:5px;padding:2px 7px;cursor:pointer;font-size:0.7rem;"><i class="fas fa-trash"></i></button>
+                  <button onclick="VM._removerLimiteCategoria(${cartaoId},${vmJs(l.categoria)})" style="background:rgba(255,80,80,0.1);color:#ff6b6b;border:1px solid rgba(255,80,80,0.2);border-radius:5px;padding:2px 7px;cursor:pointer;font-size:0.7rem;"><i class="fas fa-trash"></i></button>
                 </div>
               </div>
               <div style="background:rgba(255,255,255,0.06);border-radius:50px;height:6px;overflow:hidden;">
@@ -12928,7 +12951,7 @@ const VM = {
                 <div class="form-group" style="margin:0;">
                   <label class="form-label" style="font-size:0.72rem;">Cartão</label>
                   <select id="sp-c1" class="form-select" onchange="VM._spCalcSplit()">
-                    ${cartoes.map(c=>`<option value="${c.id}" ${c.id == cartaoPreSelecionadoId ? 'selected' : ''}>${c.nome}</option>`).join('')}
+                    ${cartoes.map(c=>`<option value="${c.id}" ${c.id == cartaoPreSelecionadoId ? 'selected' : ''}>${vmEsc(c.nome)}</option>`).join('')}
                   </select>
                 </div>
                 <div class="form-group" style="margin:0;">
@@ -12947,7 +12970,7 @@ const VM = {
                 <div class="form-group" style="margin:0;">
                   <label class="form-label" style="font-size:0.72rem;">Cartão</label>
                   <select id="sp-c2" class="form-select" onchange="VM._spCalcSplit()">
-                    ${cartoes.map((c,i)=>`<option value="${c.id}" ${i===1?'selected':''}>${c.nome}</option>`).join('')}
+                    ${cartoes.map((c,i)=>`<option value="${c.id}" ${i===1?'selected':''}>${vmEsc(c.nome)}</option>`).join('')}
                   </select>
                 </div>
                 <div class="form-group" style="margin:0;">
@@ -13061,7 +13084,7 @@ const VM = {
             <div class="form-group">
               <label class="form-label">Cartão *</label>
               <select id="ca-cartao" class="form-select">
-                ${cartoes.map(c => `<option value="${c.id}">${c.nome} (${c.bandeira})</option>`).join('')}
+                ${cartoes.map(c => `<option value="${c.id}">${vmEsc(c.nome)} (${vmEsc(c.bandeira)})</option>`).join('')}
               </select>
             </div>
             <div class="form-group">
@@ -13205,7 +13228,7 @@ const VM = {
       <div style="display:flex;flex-direction:column;gap:14px">
         <div style="display:flex;gap:10px;flex-wrap:wrap">
           <div style="flex:2;min-width:180px">${lab('Nome')}<input id="ct-nome" style="${st}" value="${this._attr(cartao?.nome)}" placeholder="Ex.: Nubank Roxinho"></div>
-          <div style="flex:1;min-width:130px">${lab('Bandeira')}<select id="ct-bandeira" style="${st}">${BANDEIRAS.map(b => `<option value="${b}" ${cartao?.bandeira === b ? 'selected' : ''}>${b[0].toUpperCase() + b.slice(1)}</option>`).join('')}</select></div>
+          <div style="flex:1;min-width:130px">${lab('Bandeira')}<select id="ct-bandeira" style="${st}">${BANDEIRAS.map(b => `<option value="${b}" ${vmEsc(cartao?.bandeira === b ? 'selected' : '')}>${b[0].toUpperCase() + b.slice(1)}</option>`).join('')}</select></div>
         </div>
 
         <div style="display:flex;gap:10px;flex-wrap:wrap">
@@ -13455,7 +13478,7 @@ const VM = {
             <button onclick="VM.closeModal()" style="background:none;border:none;color:var(--terminal-ink-soft);font-size:1.2rem;cursor:pointer;">✕</button>
           </div>
           <div style="background:rgba(255,255,255,0.04);border-radius:10px;padding:14px;margin-bottom:18px;">
-            <div style="font-size:0.82rem;color:var(--terminal-ink-soft);margin-bottom:4px;">Cartão: <strong style="color:#fff;">${nomeCartao}</strong></div>
+            <div style="font-size:0.82rem;color:var(--terminal-ink-soft);margin-bottom:4px;">Cartão: <strong style="color:#fff;">${vmEsc(nomeCartao)}</strong></div>
             <div style="display:flex;gap:20px;margin-top:8px;">
               <div>
                 <div style="font-size:0.72rem;color:var(--terminal-ink-soft);">Limite Total</div>
@@ -13593,7 +13616,7 @@ const VM = {
           <div style="width:40px;height:40px;background:rgba(47,191,113,0.12);border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:1.3rem;flex-shrink:0;">${tipoIcons[l.tipo]||'🔔'}</div>
           <div style="flex:1;min-width:0;">
             <div style="font-weight:600;font-size:0.88rem;display:flex;align-items:center;gap:6px;">
-              ${l.titulo}
+              ${vmEsc(l.titulo)}
               ${renderDiasTag(l)}
             </div>
             <div style="font-size:0.72rem;color:var(--terminal-ink-soft);margin-top:2px;">${freqLabel[l.frequencia]||'Mensal'} • ${l.dia_vencimento ? 'Dia '+l.dia_vencimento : 'Sem dia fixo'}${l.proximo_vencimento ? ' • Próx: '+this.formatDate(l.proximo_vencimento) : ''}</div>
@@ -13693,7 +13716,7 @@ const VM = {
           <form id="lembrete-form">
             <div class="form-group">
               <label class="form-label">Título *</label>
-              <input type="text" id="l-titulo" class="form-input" placeholder="Ex: Conta de luz" value="${lembrete?.titulo || ''}" required>
+              <input type="text" id="l-titulo" class="form-input" placeholder="Ex: Conta de luz" value="${vmEsc(lembrete?.titulo || '')}" required>
             </div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
               <div class="form-group">
@@ -13727,10 +13750,10 @@ const VM = {
             </div>
             <div class="form-group">
               <label class="form-label">Descrição</label>
-              <input type="text" id="l-desc" class="form-input" placeholder="Opcional..." value="${lembrete?.descricao || ''}">
+              <input type="text" id="l-desc" class="form-input" placeholder="Opcional..." value="${vmEsc(lembrete?.descricao || '')}">
             </div>
             <div class="form-group" style="display:flex;align-items:center;gap:10px;">
-              <input type="checkbox" id="l-ativo" ${!isEdit || lembrete?.ativo ? 'checked' : ''} style="width:16px;height:16px;accent-color:#2FBF71;">
+              <input type="checkbox" id="l-ativo" ${vmEsc(!isEdit || lembrete?.ativo ? 'checked' : '')} style="width:16px;height:16px;accent-color:#2FBF71;">
               <label for="l-ativo" class="form-label" style="margin:0;">Lembrete ativo</label>
             </div>
             <div style="display:flex;gap:12px;margin-top:8px;">
@@ -13792,7 +13815,7 @@ const VM = {
     try { const d = await this.api('GET', 'cartoes'); cartoes = d.cartoes || [] } catch(e) {}
 
     const cartaoOptions = cartoes.map(c =>
-      `<option value="${c.id}">${c.nome} (fechamento dia ${c.dia_fechamento})</option>`
+      `<option value="${c.id}">${vmEsc(c.nome)} (fechamento dia ${c.dia_fechamento})</option>`
     ).join('')
 
     document.getElementById('modal-container').innerHTML = `
@@ -13803,13 +13826,13 @@ const VM = {
             <button onclick="VM.closeModal()" style="background:none;border:none;color:var(--terminal-ink-soft);font-size:1.2rem;cursor:pointer;">✕</button>
           </div>
           <div style="background:rgba(47,191,113,0.06);border:1px solid rgba(47,191,113,0.2);border-radius:8px;padding:10px 14px;margin-bottom:16px;font-size:0.82rem;">
-            <strong>${lembrete.titulo}</strong> · ${this.formatMoney(lembrete.valor_estimado)}
+            <strong>${vmEsc(lembrete.titulo)}</strong> · ${this.formatMoney(lembrete.valor_estimado)}
           </div>
           <form id="converter-form">
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
               <div class="form-group">
                 <label class="form-label">Descrição *</label>
-                <input type="text" id="cv-desc" class="form-input" value="${lembrete.titulo}" required>
+                <input type="text" id="cv-desc" class="form-input" value="${vmEsc(lembrete.titulo)}" required>
               </div>
               <div class="form-group">
                 <label class="form-label">Valor (R$) *</label>
@@ -14004,12 +14027,12 @@ const VM = {
                 <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:14px;">
                   <div style="flex:1;min-width:0;">
                     <div style="font-size:1rem;font-weight:700;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                      ${f.descricao}
+                      ${vmEsc(f.descricao)}
                       ${metadePago ? `<span style="background:rgba(100,180,255,0.15);color:#74b9ff;border:1px solid rgba(100,180,255,0.3);border-radius:6px;padding:2px 8px;font-size:0.68rem;">🏆 Metade Pago</span>` : ''}
                       ${alertaIndexador}
                     </div>
                     <div style="font-size:0.78rem;color:var(--terminal-ink-soft);margin-top:4px;">
-                      ${f.banco || 'Banco não informado'} • ${f.sistema_amortizacao?.toUpperCase() || 'PRICE'} • ${f.taxa_juros_anual}% a.a. ${idxLabel}
+                      ${vmEsc(f.banco || 'Banco não informado')} • ${f.sistema_amortizacao?.toUpperCase() || 'PRICE'} • ${f.taxa_juros_anual}% a.a. ${idxLabel}
                     </div>
                   </div>
                   <div style="display:flex;gap:6px;align-items:center;flex-shrink:0;">
@@ -14079,13 +14102,13 @@ const VM = {
                   <button onclick="VM.modalAmortizacao('financiamento',${f.id},${f.saldo_devedor},${f.valor_parcela},${f.numero_parcelas},${f.parcelas_pagas})" style="padding:10px 14px;background:rgba(255,196,0,0.12);color:#ffc400;border:1px solid rgba(255,196,0,0.3);border-radius:10px;cursor:pointer;font-size:0.82rem;font-weight:600;" title="Amortização/Antecipação">
                     <i class="fas fa-bolt"></i> Amortizar
                   </button>
-                  <button onclick="VM.graficoEvolucaoFinanciamento(${f.id},'${(f.descricao||'').replace(/'/g,'&#39;')}')" style="padding:10px 12px;background:rgba(163,230,53,0.1);color:#a3e635;border:1px solid rgba(163,230,53,0.3);border-radius:10px;cursor:pointer;font-size:0.82rem;font-weight:600;" title="Gráfico de evolução do saldo">
+                  <button onclick="VM.graficoEvolucaoFinanciamento(${f.id},${vmJs((f.descricao||''))})" style="padding:10px 12px;background:rgba(163,230,53,0.1);color:#a3e635;border:1px solid rgba(163,230,53,0.3);border-radius:10px;cursor:pointer;font-size:0.82rem;font-weight:600;" title="Gráfico de evolução do saldo">
                     <i class="fas fa-chart-area"></i>
                   </button>
-                  <button onclick="VM.simulacaoFGTS(${f.id},'${(f.descricao||'').replace(/'/g,'&#39;')}')" style="padding:10px 12px;background:rgba(255,196,0,0.1);color:#ffc400;border:1px solid rgba(255,196,0,0.3);border-radius:10px;cursor:pointer;font-size:0.82rem;font-weight:600;" title="Simulação FGTS">
+                  <button onclick="VM.simulacaoFGTS(${f.id},${vmJs((f.descricao||''))})" style="padding:10px 12px;background:rgba(255,196,0,0.1);color:#ffc400;border:1px solid rgba(255,196,0,0.3);border-radius:10px;cursor:pointer;font-size:0.82rem;font-weight:600;" title="Simulação FGTS">
                     <i class="fas fa-piggy-bank"></i>
                   </button>
-                  <button onclick="VM.comparativoSistemaFinanciamento(${f.id},'${(f.descricao||'').replace(/'/g,'&#39;')}')" style="padding:10px 12px;background:rgba(180,100,255,0.1);color:#b967ff;border:1px solid rgba(180,100,255,0.3);border-radius:10px;cursor:pointer;font-size:0.82rem;font-weight:600;" title="Comparativo SAC vs PRICE">
+                  <button onclick="VM.comparativoSistemaFinanciamento(${f.id},${vmJs((f.descricao||''))})" style="padding:10px 12px;background:rgba(180,100,255,0.1);color:#b967ff;border:1px solid rgba(180,100,255,0.3);border-radius:10px;cursor:pointer;font-size:0.82rem;font-weight:600;" title="Comparativo SAC vs PRICE">
                     <i class="fas fa-balance-scale"></i>
                   </button>
                 </div>` : ''}
@@ -14118,7 +14141,7 @@ const VM = {
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
               <div class="form-group" style="grid-column:1/-1;">
                 <label class="form-label">Descrição *</label>
-                <input type="text" id="f-desc" class="form-input" placeholder="Ex: Apartamento Centro / Carro / Moto" value="${fin?.descricao || ''}" required>
+                <input type="text" id="f-desc" class="form-input" placeholder="Ex: Apartamento Centro / Carro / Moto" value="${vmEsc(fin?.descricao || '')}" required>
               </div>
               <div class="form-group">
                 <label class="form-label">Tipo de Financiamento *</label>
@@ -14162,7 +14185,7 @@ const VM = {
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
               <div class="form-group">
                 <label class="form-label">Banco</label>
-                <input type="text" id="f-banco" class="form-input" placeholder="Ex: Caixa Econômica" value="${fin?.banco || ''}">
+                <input type="text" id="f-banco" class="form-input" placeholder="Ex: Caixa Econômica" value="${vmEsc(fin?.banco || '')}">
               </div>
               <div class="form-group">
                 <label class="form-label">Sistema Amortização</label>
@@ -14406,7 +14429,7 @@ const VM = {
 
   async graficoEvolucaoFinanciamento(id, descricao) {
     const modal = document.getElementById('modal-container')
-    modal.innerHTML = `<div class="modal-overlay"><div class="modal" style="max-width:680px;"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:18px;"><h3 style="font-size:1.05rem;font-weight:700;">📈 Evolução do Saldo — ${descricao}</h3><button onclick="VM.closeModal()" style="background:none;border:none;color:var(--terminal-ink-soft);font-size:1.2rem;cursor:pointer;">✕</button></div><div id="graf-loading" style="text-align:center;padding:40px;color:var(--terminal-ink-soft);">Calculando evolução...</div></div></div>`
+    modal.innerHTML = `<div class="modal-overlay"><div class="modal" style="max-width:680px;"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:18px;"><h3 style="font-size:1.05rem;font-weight:700;">📈 Evolução do Saldo — ${vmEsc(descricao)}</h3><button onclick="VM.closeModal()" style="background:none;border:none;color:var(--terminal-ink-soft);font-size:1.2rem;cursor:pointer;">✕</button></div><div id="graf-loading" style="text-align:center;padding:40px;color:var(--terminal-ink-soft);">Calculando evolução...</div></div></div>`
     modal.style.display = 'flex'
     try {
       const d = await this.api('GET', `financiamentos/${id}/evolucao-saldo`)
@@ -14484,7 +14507,7 @@ const VM = {
               </thead>
               <tbody>
                 ${pontos.map((p, i) => `
-                  <tr style="border-top:1px solid rgba(255,255,255,0.04);${p.label === 'Hoje' ? 'background:rgba(47,191,113,0.06);' : ''}">
+                  <tr style="border-top:1px solid rgba(255,255,255,0.04);${vmEsc(p.label === 'Hoje' ? 'background:rgba(47,191,113,0.06);' : '')}">
                     <td style="padding:5px 8px;">${p.label === 'Hoje' ? '📍 Hoje' : this.formatDate(p.data)}</td>
                     <td style="padding:5px 8px;text-align:right;color:#ff6b6b;">${this.formatMoney(p.saldo)}</td>
                     <td style="padding:5px 8px;text-align:right;color:#ffc400;">${this.formatMoney(p.juros_acumulados)}</td>
@@ -14501,7 +14524,7 @@ const VM = {
 
   async simulacaoFGTS(id, descricao) {
     const modal = document.getElementById('modal-container')
-    modal.innerHTML = `<div class="modal-overlay"><div class="modal" style="max-width:540px;"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:18px;"><h3 style="font-size:1.05rem;font-weight:700;">🏦 Simulação FGTS — ${descricao}</h3><button onclick="VM.closeModal()" style="background:none;border:none;color:var(--terminal-ink-soft);font-size:1.2rem;cursor:pointer;">✕</button></div><div id="fgts-loading" style="text-align:center;padding:40px;color:var(--terminal-ink-soft);">Calculando...</div></div></div>`
+    modal.innerHTML = `<div class="modal-overlay"><div class="modal" style="max-width:540px;"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:18px;"><h3 style="font-size:1.05rem;font-weight:700;">🏦 Simulação FGTS — ${vmEsc(descricao)}</h3><button onclick="VM.closeModal()" style="background:none;border:none;color:var(--terminal-ink-soft);font-size:1.2rem;cursor:pointer;">✕</button></div><div id="fgts-loading" style="text-align:center;padding:40px;color:var(--terminal-ink-soft);">Calculando...</div></div></div>`
     modal.style.display = 'flex'
     try {
       const d = await this.api('GET', `financiamentos/${id}/simulacao-fgts`)
@@ -14563,7 +14586,7 @@ const VM = {
 
   async comparativoSistemaFinanciamento(id, descricao) {
     const modal = document.getElementById('modal-container')
-    modal.innerHTML = `<div class="modal-overlay"><div class="modal" style="max-width:560px;"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:18px;"><h3 style="font-size:1.05rem;font-weight:700;">⚖️ SAC vs PRICE — ${descricao}</h3><button onclick="VM.closeModal()" style="background:none;border:none;color:var(--terminal-ink-soft);font-size:1.2rem;cursor:pointer;">✕</button></div><div id="cmp-loading" style="text-align:center;padding:40px;color:var(--terminal-ink-soft);">Calculando comparativo...</div></div></div>`
+    modal.innerHTML = `<div class="modal-overlay"><div class="modal" style="max-width:560px;"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:18px;"><h3 style="font-size:1.05rem;font-weight:700;">⚖️ SAC vs PRICE — ${vmEsc(descricao)}</h3><button onclick="VM.closeModal()" style="background:none;border:none;color:var(--terminal-ink-soft);font-size:1.2rem;cursor:pointer;">✕</button></div><div id="cmp-loading" style="text-align:center;padding:40px;color:var(--terminal-ink-soft);">Calculando comparativo...</div></div></div>`
     modal.style.display = 'flex'
     try {
       const d = await this.api('GET', `financiamentos/${id}/comparativo`)
@@ -14714,9 +14737,9 @@ const VM = {
               <div class="card" style="border-left:4px solid ${statusColors[e.status] || '#444'};">
                 <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:12px;">
                   <div style="flex:1;min-width:0;">
-                    <div style="font-size:1rem;font-weight:700;">${e.descricao}${alertaDias}</div>
+                    <div style="font-size:1rem;font-weight:700;">${vmEsc(e.descricao)}${alertaDias}</div>
                     <div style="font-size:0.78rem;color:var(--terminal-ink-soft);margin-top:3px;">
-                      ${tipoLabel[e.tipo] || e.tipo} • ${e.credor || 'Credor não informado'} • ${e.taxa_juros_mensal}% a.m.
+                      ${tipoLabel[e.tipo] || e.tipo} • ${vmEsc(e.credor || 'Credor não informado')} • ${e.taxa_juros_mensal}% a.m.
                     </div>
                   </div>
                   <div style="display:flex;gap:6px;align-items:center;flex-shrink:0;">
@@ -14779,10 +14802,10 @@ const VM = {
                   <button onclick="VM.modalAmortizacao('emprestimo',${e.id},${e.saldo_devedor},${e.valor_parcela},${e.numero_parcelas},${e.parcelas_pagas})" style="padding:10px 14px;background:rgba(255,196,0,0.12);color:#ffc400;border:1px solid rgba(255,196,0,0.3);border-radius:10px;cursor:pointer;font-size:0.82rem;font-weight:600;" title="Amortização/Antecipação">
                     <i class="fas fa-bolt"></i> Amortizar
                   </button>
-                  <button onclick="VM.calendarioEmprestimo(${e.id},'${descEsc}')" style="padding:10px 12px;background:rgba(100,180,255,0.1);color:#74b9ff;border:1px solid rgba(100,180,255,0.3);border-radius:10px;cursor:pointer;font-size:0.82rem;font-weight:600;" title="Calendário de parcelas">
+                  <button onclick="VM.calendarioEmprestimo(${e.id},${vmJs(e.descricao || '')})" style="padding:10px 12px;background:rgba(100,180,255,0.1);color:#74b9ff;border:1px solid rgba(100,180,255,0.3);border-radius:10px;cursor:pointer;font-size:0.82rem;font-weight:600;" title="Calendário de parcelas">
                     <i class="fas fa-calendar-alt"></i>
                   </button>
-                  <button onclick="VM.simuladorAntecipacaoEmprestimo(${e.id},'${descEsc}')" style="padding:10px 12px;background:rgba(100,255,180,0.1);color:#55efc4;border:1px solid rgba(100,255,180,0.3);border-radius:10px;cursor:pointer;font-size:0.82rem;font-weight:600;" title="Simular antecipação">
+                  <button onclick="VM.simuladorAntecipacaoEmprestimo(${e.id},${vmJs(e.descricao || '')})" style="padding:10px 12px;background:rgba(100,255,180,0.1);color:#55efc4;border:1px solid rgba(100,255,180,0.3);border-radius:10px;cursor:pointer;font-size:0.82rem;font-weight:600;" title="Simular antecipação">
                     <i class="fas fa-chart-line"></i>
                   </button>
                 </div>` : ''}
@@ -14815,7 +14838,7 @@ const VM = {
           <form id="emp-form">
             <div class="form-group">
               <label class="form-label">Descrição *</label>
-              <input type="text" id="e-desc" class="form-input" placeholder="Ex: Empréstimo pessoal Banco X" value="${emp?.descricao || ''}" required>
+              <input type="text" id="e-desc" class="form-input" placeholder="Ex: Empréstimo pessoal Banco X" value="${vmEsc(emp?.descricao || '')}" required>
             </div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
               <div class="form-group">
@@ -14826,7 +14849,7 @@ const VM = {
               </div>
               <div class="form-group">
                 <label class="form-label">Credor</label>
-                <input type="text" id="e-credor" class="form-input" placeholder="Ex: Nubank" value="${emp?.credor || ''}">
+                <input type="text" id="e-credor" class="form-input" placeholder="Ex: Nubank" value="${vmEsc(emp?.credor || '')}">
               </div>
             </div>
             <!-- Explicação dos campos principais -->
@@ -14983,7 +15006,7 @@ const VM = {
 
   async calendarioEmprestimo(id, descricao) {
     const modal = document.getElementById('modal-container')
-    modal.innerHTML = `<div class="modal-overlay"><div class="modal" style="max-width:620px;"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;"><h3 style="font-size:1.05rem;font-weight:700;">📅 Calendário de Parcelas — ${descricao}</h3><div style="display:flex;gap:8px;"><button onclick="VM.exportarCronogramaEmprestimo(${id},'${descricao}')" style="padding:8px 14px;background:rgba(100,180,255,0.15);color:#74b9ff;border:1px solid rgba(100,180,255,0.3);border-radius:8px;cursor:pointer;font-size:0.82rem;font-weight:600;"><i class="fas fa-file-export"></i> Exportar</button><button onclick="VM.closeModal()" style="background:none;border:none;color:var(--terminal-ink-soft);font-size:1.2rem;cursor:pointer;">✕</button></div></div><div id="cal-loading" style="text-align:center;padding:40px;color:var(--terminal-ink-soft);">Carregando parcelas...</div></div></div>`
+    modal.innerHTML = `<div class="modal-overlay"><div class="modal" style="max-width:620px;"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;"><h3 style="font-size:1.05rem;font-weight:700;">📅 Calendário de Parcelas — ${vmEsc(descricao)}</h3><div style="display:flex;gap:8px;"><button onclick="VM.exportarCronogramaEmprestimo(${id},${vmJs(descricao)})" style="padding:8px 14px;background:rgba(100,180,255,0.15);color:#74b9ff;border:1px solid rgba(100,180,255,0.3);border-radius:8px;cursor:pointer;font-size:0.82rem;font-weight:600;"><i class="fas fa-file-export"></i> Exportar</button><button onclick="VM.closeModal()" style="background:none;border:none;color:var(--terminal-ink-soft);font-size:1.2rem;cursor:pointer;">✕</button></div></div><div id="cal-loading" style="text-align:center;padding:40px;color:var(--terminal-ink-soft);">Carregando parcelas...</div></div></div>`
     modal.style.display = 'flex'
     try {
       const d = await this.api('GET', `emprestimos/${id}/calendario`)
@@ -15041,7 +15064,7 @@ const VM = {
     try {
       const d = await this.api('GET', `emprestimos/${id}/calendario`)
       const { parcelas, resumo, emprestimo } = d
-      const html = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><title>Cronograma — ${descricao}</title>
+      const html = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><title>Cronograma — ${vmEsc(descricao)}</title>
 <style>
 body { font-family: Arial, sans-serif; padding: 40px; color: #111; }
 h1 { font-size: 1.4rem; margin-bottom: 4px; }
@@ -15059,7 +15082,7 @@ tr:nth-child(even) { background: #fafafa; }
 footer { margin-top: 32px; font-size: 0.75rem; color: #aaa; text-align: center; }
 </style></head><body>
 <h1>📋 Cronograma de Parcelas</h1>
-<div class="subtitle">${descricao} — Gerado em ${new Date().toLocaleDateString('pt-BR')}</div>
+<div class="subtitle">${vmEsc(descricao)} — Gerado em ${new Date().toLocaleDateString('pt-BR')}</div>
 <div class="resumo">
   <div><div class="label">Valor Original</div><div class="value">R$ ${emprestimo.valor_original?.toFixed(2)}</div></div>
   <div><div class="label">Parcelas Restantes</div><div class="value">${resumo.total_parcelas_restantes}</div></div>
@@ -15090,7 +15113,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
 
   async simuladorAntecipacaoEmprestimo(id, descricao) {
     const modal = document.getElementById('modal-container')
-    modal.innerHTML = `<div class="modal-overlay"><div class="modal" style="max-width:520px;"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;"><h3 style="font-size:1.05rem;font-weight:700;">📊 Simulador de Antecipação — ${descricao}</h3><button onclick="VM.closeModal()" style="background:none;border:none;color:var(--terminal-ink-soft);font-size:1.2rem;cursor:pointer;">✕</button></div><div id="sim-loading" style="text-align:center;padding:40px;color:var(--terminal-ink-soft);">Calculando cenários...</div></div></div>`
+    modal.innerHTML = `<div class="modal-overlay"><div class="modal" style="max-width:520px;"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;"><h3 style="font-size:1.05rem;font-weight:700;">📊 Simulador de Antecipação — ${vmEsc(descricao)}</h3><button onclick="VM.closeModal()" style="background:none;border:none;color:var(--terminal-ink-soft);font-size:1.2rem;cursor:pointer;">✕</button></div><div id="sim-loading" style="text-align:center;padding:40px;color:var(--terminal-ink-soft);">Calculando cenários...</div></div></div>`
     modal.style.display = 'flex'
     try {
       const d = await this.api('GET', `emprestimos/${id}/simulacao`)
@@ -15194,7 +15217,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
     if (!container || container.textContent.trim() === '') { this.toast('Gere os insights primeiro', 'warning'); return }
     try {
       if (!window.jspdf) {
-        await new Promise((r,j) => { const s = document.createElement('script'); s.src='https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'; s.onload=r; s.onerror=j; document.head.appendChild(s) })
+        await new Promise((r,j) => { const s = document.createElement('script'); s.src='/static/vendor/jspdf.umd.min.js'; s.onload=r; s.onerror=j; document.head.appendChild(s) })
       }
       const { jsPDF } = window.jspdf
       const doc = new jsPDF()
@@ -15243,7 +15266,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
               </div>
               <div style="flex:1;min-width:200px;">
                 <div style="font-size:1.1rem;font-weight:800;color:${cor};margin-bottom:8px;">${d.veredicto}</div>
-                <div style="font-size:0.88rem;color:#aaa;line-height:1.6;margin-bottom:16px;">${d.mensagem}</div>
+                <div style="font-size:0.88rem;color:#aaa;line-height:1.6;margin-bottom:16px;">${vmEsc(d.mensagem)}</div>
                 <button onclick="VM.upsellModal('ia_insights')" style="padding:10px 24px;background:linear-gradient(135deg,#2FBF71,#059669);color:#fff;border:none;border-radius:10px;font-size:0.9rem;font-weight:700;cursor:pointer;display:flex;align-items:center;gap:8px;">
                   <i class="fas fa-unlock"></i> Desbloquear Análise Completa
                 </button>
@@ -15372,9 +15395,9 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
                 : m.key === 'investimentos'      ? 'investimentos'
                 : 'metas'
               return `
-                <div onclick="VM.navigate('${rotaModulo}')" title="Acessar ${m.label}" style="display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;border-radius:10px;padding:6px 2px;transition:background 0.15s;" onmouseover="this.style.background='rgba(255,255,255,0.04)'" onmouseout="this.style.background='transparent'">
+                <div onclick="VM.navigate('${rotaModulo}')" title="Acessar ${vmEsc(m.label)}" style="display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;border-radius:10px;padding:6px 2px;transition:background 0.15s;" onmouseover="this.style.background='rgba(255,255,255,0.04)'" onmouseout="this.style.background='transparent'">
                   ${miniScore(val, cor)}
-                  <div style="font-size:0.65rem;color:var(--terminal-ink-soft);line-height:1.3;">${m.icon}<br>${m.label.split(' ')[0]}</div>
+                  <div style="font-size:0.65rem;color:var(--terminal-ink-soft);line-height:1.3;">${m.icon}<br>${vmEsc(m.label.split(' ')[0])}</div>
                   <div style="font-size:0.7rem;font-weight:700;color:${cor};">${val}</div>
                 </div>`
             }).join('')}
@@ -15395,9 +15418,9 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
                 <div style="padding:14px;background:rgba(255,255,255,0.03);border-radius:12px;border-left:4px solid ${sevCor};">
                   <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
                     <span style="font-size:0.75rem;font-weight:700;color:${sevCor};background:${sevCor}22;padding:2px 8px;border-radius:20px;">${a.severidade}</span>
-                    <div style="font-weight:700;font-size:0.9rem;">${a.titulo}</div>
+                    <div style="font-weight:700;font-size:0.9rem;">${vmEsc(a.titulo)}</div>
                   </div>
-                  <div style="font-size:0.8rem;color:var(--terminal-ink-mid);line-height:1.6;margin-bottom:8px;">${a.descricao}</div>
+                  <div style="font-size:0.8rem;color:var(--terminal-ink-mid);line-height:1.6;margin-bottom:8px;">${vmEsc(a.descricao)}</div>
                   <div style="font-size:0.78rem;color:#2FBF71;padding:8px 12px;background:rgba(47,191,113,0.06);border-radius:8px;">
                     <strong>✅ Ação:</strong> ${a.acao}
                   </div>
@@ -15436,7 +15459,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
                     <div style="width:36px;height:36px;border-radius:10px;background:${cor}22;display:flex;align-items:center;justify-content:center;font-size:1rem;flex-shrink:0;">${m.icon}</div>
                     <div style="flex:1;">
                       <div style="font-size:0.6rem;color:var(--terminal-ink-soft);letter-spacing:1px;text-transform:uppercase;">${m.hierarquia}</div>
-                      <div style="font-weight:700;font-size:0.88rem;">${m.label}</div>
+                      <div style="font-weight:700;font-size:0.88rem;">${vmEsc(m.label)}</div>
                     </div>
                     ${badgeSt(mod.status || 'CRITICO')}
                     <div style="display:flex;flex-direction:column;align-items:center;margin-left:8px;">
@@ -15451,7 +15474,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
                   </div>
                   <!-- detalhe (oculto por padrão) -->
                   <div id="${id}" style="display:none;padding:14px 16px;border-top:1px solid rgba(255,255,255,0.05);background:rgba(0,0,0,0.15);">
-                    <div style="font-size:0.82rem;color:#aaa;line-height:1.7;margin-bottom:10px;">${mod.mensagem || '—'}</div>
+                    <div style="font-size:0.82rem;color:#aaa;line-height:1.7;margin-bottom:10px;">${vmEsc(mod.mensagem || '—')}</div>
                     <div style="font-size:0.8rem;padding:10px 14px;background:rgba(47,191,113,0.06);border-left:3px solid #2FBF71;border-radius:0 8px 8px 0;color:#ccc;line-height:1.6;margin-bottom:10px;">
                       <strong style="color:#2FBF71;">Recomendação:</strong> ${mod.recomendacao || '—'}
                     </div>
@@ -15460,7 +15483,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
                         <div style="font-size:0.72rem;color:var(--terminal-ink-soft);margin-bottom:8px;text-transform:uppercase;letter-spacing:1px;">Top categorias</div>
                         ${dados.top_categorias.slice(0,4).map(c => `
                           <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px;">
-                            <div style="font-size:0.78rem;color:#aaa;width:100px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${c.nome}</div>
+                            <div style="font-size:0.78rem;color:#aaa;width:100px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${vmEsc(c.nome)}</div>
                             <div style="flex:1;height:6px;background:rgba(255,255,255,0.06);border-radius:3px;overflow:hidden;">
                               <div style="height:100%;width:${Math.min(100,c.pct)}%;background:#ff6b6b;border-radius:3px;"></div>
                             </div>
@@ -15489,7 +15512,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
                       <div style="margin-top:8px;">
                         ${dados.lista.map(mt => `
                           <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px;">
-                            <div style="font-size:0.78rem;color:#aaa;flex:1;">${mt.nome}</div>
+                            <div style="font-size:0.78rem;color:#aaa;flex:1;">${vmEsc(mt.nome)}</div>
                             <div style="width:80px;height:5px;background:rgba(255,255,255,0.06);border-radius:3px;overflow:hidden;">
                               <div style="height:100%;width:${Math.min(100,mt.progresso_pct)}%;background:#74b9ff;border-radius:3px;"></div>
                             </div>
@@ -15542,7 +15565,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
             <div style="font-size:0.72rem;color:#64748B;font-weight:600;text-transform:uppercase;letter-spacing:1px;margin-bottom:8px;">Top Assinaturas Ativas</div>
             ${as.top_3.map((s, i) => `
             <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 10px;background:rgba(255,255,255,0.02);border-radius:8px;margin-bottom:4px;">
-              <span style="font-size:0.8rem;color:#94A3B8;">${['🥇','🥈','🥉'][i]||'📌'} ${s.nome}</span>
+              <span style="font-size:0.8rem;color:#94A3B8;">${['🥇','🥈','🥉'][i]||'📌'} ${vmEsc(s.nome)}</span>
               <span style="font-size:0.8rem;font-weight:700;color:#F43F5E;font-family:'JetBrains Mono',monospace;">R$ ${fmtAS(s.valor)}/mês</span>
             </div>`).join('')}
           </div>` : ''}
@@ -15573,10 +15596,10 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
                     <div style="width:28px;height:28px;border-radius:8px;background:${hierCor}33;color:${hierCor};display:flex;align-items:center;justify-content:center;font-size:0.8rem;font-weight:800;flex-shrink:0;">${p.prioridade}</div>
                     <div style="flex:1;">
                       <div style="font-size:0.6rem;color:${hierCor};font-weight:600;text-transform:uppercase;letter-spacing:1px;">${p.hierarquia}</div>
-                      <div style="font-weight:700;font-size:0.88rem;">${p.titulo}</div>
+                      <div style="font-weight:700;font-size:0.88rem;">${vmEsc(p.titulo)}</div>
                     </div>
                     <div style="display:flex;align-items:center;gap:8px;">
-                      ${atalho ? `<button onclick="VM.navigate('${atalho.rota}')" title="Ir para ${atalho.label}" style="background:${hierCor}18;border:1px solid ${hierCor}40;color:${hierCor};border-radius:7px;padding:4px 10px;cursor:pointer;font-size:0.72rem;font-weight:700;white-space:nowrap;transition:background 0.15s;" onmouseover="this.style.background='${hierCor}30'" onmouseout="this.style.background='${hierCor}18'"><i class="fas ${atalho.icon}" style="margin-right:4px;"></i>${atalho.label} →</button>` : ''}
+                      ${atalho ? `<button onclick="VM.navigate('${atalho.rota}')" title="Ir para ${vmEsc(atalho.label)}" style="background:${hierCor}18;border:1px solid ${hierCor}40;color:${hierCor};border-radius:7px;padding:4px 10px;cursor:pointer;font-size:0.72rem;font-weight:700;white-space:nowrap;transition:background 0.15s;" onmouseover="this.style.background='${hierCor}30'" onmouseout="this.style.background='${hierCor}18'"><i class="fas ${atalho.icon}" style="margin-right:4px;"></i>${vmEsc(atalho.label)} →</button>` : ''}
                       <div style="font-size:0.7rem;color:var(--terminal-ink-soft);white-space:nowrap;">⏱️ ${p.prazo}</div>
                     </div>
                   </div>
@@ -15702,7 +15725,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
             <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(${ins.prioridade==='alta'?'239,68,68':ins.prioridade==='media'?'245,158,11':'107,114,128'},0.25);border-left:3px solid ${priorCor[ins.prioridade]||'#6b7280'};border-radius:10px;padding:14px;margin-bottom:10px;">
               <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
                 <span style="font-size:1rem;">${tipoIcon[ins.tipo]||'💡'}</span>
-                <span style="color:#e0e0e0;font-weight:700;font-size:0.88rem;">${ins.titulo}</span>
+                <span style="color:#e0e0e0;font-weight:700;font-size:0.88rem;">${vmEsc(ins.titulo)}</span>
                 <span style="margin-left:auto;font-size:0.7rem;color:${priorCor[ins.prioridade]||'#6b7280'};background:rgba(${ins.prioridade==='alta'?'239,68,68':ins.prioridade==='media'?'245,158,11':'107,114,128'},0.1);padding:1px 7px;border-radius:8px;">${ins.prioridade}</span>
               </div>
               <p style="color:#aaa;font-size:0.82rem;margin:0;line-height:1.5;">${ins.conteudo}</p>
@@ -15922,7 +15945,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
             <div style="display:flex;align-items:center;gap:10px;">
               <span style="font-size:1.1rem;">${icon}</span>
               <div>
-                <div style="font-size:0.85rem;font-weight:600;color:${cor};">${a.categoria}</div>
+                <div style="font-size:0.85rem;font-weight:600;color:${cor};">${vmEsc(a.categoria)}</div>
                 <div style="font-size:0.75rem;color:var(--terminal-ink-soft);">Média 3m: ${this.formatMoney(a.media_3m)} → Atual: ${this.formatMoney(a.total_atual)}</div>
               </div>
             </div>
@@ -16060,7 +16083,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
           <div class="stat-card" style="margin-bottom:24px;">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
               <div>
-                <div style="font-weight:700;font-size:1rem;">${r.nome || 'Reserva de Emergência'}</div>
+                <div style="font-weight:700;font-size:1rem;">${vmEsc(r.nome || 'Reserva de Emergência')}</div>
                 <div style="font-size:0.8rem;color:var(--terminal-ink-soft);margin-top:2px;">${statusIcon} ${statusMsg}</div>
               </div>
               <div style="display:flex;gap:8px;">
@@ -16165,7 +16188,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
               <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px;">
                 ${caixinhas.map(c => `
                   <div style="padding:10px;background:rgba(47,191,113,0.07);border:1px solid rgba(47,191,113,0.15);border-radius:8px;">
-                    <div style="font-size:0.75rem;color:var(--terminal-ink-soft);margin-bottom:2px;">${c.nome||'Caixinha'}</div>
+                    <div style="font-size:0.75rem;color:var(--terminal-ink-soft);margin-bottom:2px;">${vmEsc(c.nome||'Caixinha')}</div>
                     <div style="font-weight:700;color:#2FBF71;font-size:0.9rem;">${this.formatMoney(c.valor_atual||c.valor_investido||0)}</div>
                     ${c.percentual_cdi ? `<div style="font-size:0.68rem;color:var(--terminal-ink-soft);">${c.percentual_cdi}% CDI</div>` : ''}
                   </div>
@@ -16193,7 +16216,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
                 ].map(s => `
                   <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;background:${s.destaque?'rgba(47,191,113,0.08)':'rgba(255,255,255,0.03)'};border:1px solid ${s.destaque?'rgba(47,191,113,0.2)':'rgba(255,255,255,0.05)'};border-radius:8px;">
                     <div>
-                      <div style="font-size:0.8rem;font-weight:600;${s.destaque?'color:#2FBF71;':''}">${s.nome}</div>
+                      <div style="font-size:0.8rem;font-weight:600;${s.destaque?'color:#2FBF71;':''}">${vmEsc(s.nome)}</div>
                       <div style="font-size:0.68rem;color:var(--terminal-ink-soft);">${s.obs}</div>
                     </div>
                     <div style="font-size:0.8rem;font-weight:700;color:#74b9ff;">${s.pct}</div>
@@ -16257,7 +16280,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
           <form id="reserva-form">
             <div class="form-group">
               <label class="form-label">Nome da Reserva</label>
-              <input type="text" id="res-nome" class="form-input" placeholder="Ex: Reserva de Emergência" value="${reserva?.nome || 'Reserva de Emergência'}">
+              <input type="text" id="res-nome" class="form-input" placeholder="Ex: Reserva de Emergência" value="${vmEsc(reserva?.nome || 'Reserva de Emergência')}">
             </div>
             <div class="form-group">
               <label class="form-label">Objetivo (meses de despesas) *</label>
@@ -16274,7 +16297,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
             </div>
             <div class="form-group">
               <label class="form-label">Observações</label>
-              <textarea id="res-obs" class="form-input" rows="2" placeholder="Ex: Guardado no Tesouro Selic..." style="resize:none;">${reserva?.observacoes || ''}</textarea>
+              <textarea id="res-obs" class="form-input" rows="2" placeholder="Ex: Guardado no Tesouro Selic..." style="resize:none;">${vmEsc(reserva?.observacoes || '')}</textarea>
             </div>
             <div style="display:flex;gap:12px;margin-top:8px;">
               <button type="button" onclick="VM.closeModal()" class="btn-secondary" style="flex:1;justify-content:center;">Cancelar</button>
@@ -16486,7 +16509,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
                 <span style="font-size:1rem;">${icone}</span>
                 <div style="flex:1;min-width:0;">
                   <div style="font-size:0.78rem;font-weight:600;color:${cor};">${isDeposito?'+':isSaque?'-':''}${this.formatMoney(h.valor || h.amount || 0)}</div>
-                  <div style="font-size:0.68rem;color:var(--terminal-ink-soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${h.descricao || h.notes || h.tipo} • ${this.formatDate(data)}</div>
+                  <div style="font-size:0.68rem;color:var(--terminal-ink-soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${vmEsc(h.descricao || h.notes || h.tipo)} • ${this.formatDate(data)}</div>
                 </div>
                 <div style="text-align:right;flex-shrink:0;font-size:0.68rem;color:var(--terminal-ink-soft);">${this.formatMoney(h.saldo_depois || 0)}</div>
               </div>`
@@ -16661,8 +16684,8 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
                onmouseout="this.style.transform='';this.style.boxShadow='${shimmer.includes('box-shadow')?`0 0 18px ${cor}33`:'none'}'">
             ${!bloqueada && naoVisualizadas > 0 && !c.visualizado ? '<div style="position:absolute;top:10px;right:10px;width:8px;height:8px;background:#2FBF71;border-radius:50%;"></div>' : ''}
             <div style="font-size:${isLendario?'2.8':'2.2'}rem;margin-bottom:8px;${bloqueada?'filter:grayscale(80%);':''}${isLendario&&!bloqueada?'animation:pulse 2s infinite;':''}">${c.icone || (bloqueada?'🔒':'🏆')}</div>
-            <div style="font-weight:700;font-size:0.85rem;margin-bottom:4px;${bloqueada?'color:var(--terminal-ink-soft);':isLendario?'color:#ffc400;':isEpico?'color:#a29bfe;':''}">${c.titulo}</div>
-            <div style="font-size:0.7rem;color:${bloqueada?'#444':'#777'};margin-bottom:8px;line-height:1.4;">${c.descricao}</div>
+            <div style="font-weight:700;font-size:0.85rem;margin-bottom:4px;${bloqueada?'color:var(--terminal-ink-soft);':isLendario?'color:#ffc400;':isEpico?'color:#a29bfe;':''}">${vmEsc(c.titulo)}</div>
+            <div style="font-size:0.7rem;color:${bloqueada?'#444':'#777'};margin-bottom:8px;line-height:1.4;">${vmEsc(c.descricao)}</div>
             ${prog && !c.conquistada ? `
               <div style="margin:0 0 8px;background:rgba(255,255,255,0.06);border-radius:20px;height:6px;overflow:hidden;">
                 <div style="height:100%;width:${prog.pct}%;background:linear-gradient(90deg,${cor},${cor}cc);border-radius:20px;transition:width 0.5s;"></div>
@@ -16739,7 +16762,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
                 <div style="display:flex;align-items:center;gap:12px;padding:10px;background:rgba(255,255,255,0.02);border-radius:10px;">
                   <div style="font-size:1.6rem;flex-shrink:0;">${c.icone||'🏆'}</div>
                   <div style="flex:1;min-width:0;">
-                    <div style="font-weight:600;font-size:0.85rem;">${c.titulo}</div>
+                    <div style="font-weight:600;font-size:0.85rem;">${vmEsc(c.titulo)}</div>
                     <div style="background:rgba(255,255,255,0.06);border-radius:20px;height:5px;overflow:hidden;margin-top:5px;">
                       <div style="height:100%;width:${c.progresso.pct}%;background:${raridadeCores[c.raridade]||'#74b9ff'};border-radius:20px;"></div>
                     </div>
@@ -16757,7 +16780,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
           ${Object.entries(CATEGORIAS).map(([k,v]) => `
             <button onclick="VM._conqFiltroAba('${k}')" id="conq-aba-${k}"
               style="padding:7px 14px;border-radius:20px;border:1px solid ${abaAtiva===k?'#2FBF71':'rgba(255,255,255,0.1)'};background:${abaAtiva===k?'rgba(47,191,113,0.15)':'transparent'};color:${abaAtiva===k?'#2FBF71':'#888'};font-size:0.78rem;cursor:pointer;transition:all 0.2s;white-space:nowrap;">
-              ${v.icon} ${v.label}
+              ${v.icon} ${vmEsc(v.label)}
               <span style="margin-left:4px;font-size:0.65rem;opacity:0.7;">(${filtrarPorAba(todas,k).filter(c=>c.conquistada).length}/${filtrarPorAba(todas,k).length})</span>
             </button>
           `).join('')}
@@ -16980,7 +17003,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
             ].map(s => `
               <div style="text-align:center;">
                 <div style="font-size:1.5rem;font-weight:800;color:${s.cor};">${s.val}</div>
-                <div style="font-size:0.7rem;color:var(--terminal-ink-soft);">${s.label}</div>
+                <div style="font-size:0.7rem;color:var(--terminal-ink-soft);">${vmEsc(s.label)}</div>
               </div>`).join('')}
           </div>
         </div>
@@ -16997,15 +17020,15 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
               <!-- Cabeçalho do card -->
               <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
                 <div style="display:flex;align-items:center;gap:10px;">
-                  <div style="font-size:1.6rem;">${o.label.split(' ')[0]}</div>
+                  <div style="font-size:1.6rem;">${vmEsc(o.label.split(' ')[0])}</div>
                   <div>
-                    <div style="font-weight:600;font-size:0.9rem;">${o.label.replace(/^[^\s]+\s/,'')}</div>
+                    <div style="font-weight:600;font-size:0.9rem;">${vmEsc(o.label.replace(/^[^\s]+\s/,''))}</div>
                     <div style="font-size:0.7rem;padding:2px 8px;border-radius:20px;background:${cfg.bg};color:${cfg.cor};font-weight:700;margin-top:2px;display:inline-block;">${cfg.txt}</div>
                   </div>
                 </div>
                 <div style="display:flex;gap:4px;">
-                  <button onclick="VM._editarOrcamento(${o.id},'${o.categoria}',${o.limite},${o.alerta_percentual})" style="background:rgba(255,255,255,0.06);border:1px solid var(--terminal-line);color:#aaa;border-radius:6px;padding:4px 8px;cursor:pointer;font-size:0.7rem;"><i class="fas fa-edit"></i></button>
-                  <button onclick="VM._deletarOrcamento(${o.id},'${o.label.replace(/'/g,"\\'")}',${o.gasto})" style="background:rgba(244,63,94,0.1);border:1px solid rgba(244,63,94,0.3);color:#F43F5E;border-radius:6px;padding:4px 8px;cursor:pointer;font-size:0.7rem;"><i class="fas fa-trash"></i></button>
+                  <button onclick="VM._editarOrcamento(${o.id},${vmJs(o.categoria)},${o.limite},${o.alerta_percentual})" style="background:rgba(255,255,255,0.06);border:1px solid var(--terminal-line);color:#aaa;border-radius:6px;padding:4px 8px;cursor:pointer;font-size:0.7rem;"><i class="fas fa-edit"></i></button>
+                  <button onclick="VM._deletarOrcamento(${o.id},${vmJs(o.label)},${o.gasto})" style="background:rgba(244,63,94,0.1);border:1px solid rgba(244,63,94,0.3);color:#F43F5E;border-radius:6px;padding:4px 8px;cursor:pointer;font-size:0.7rem;"><i class="fas fa-trash"></i></button>
                 </div>
               </div>
 
@@ -17058,8 +17081,8 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
           <div style="font-size:0.75rem;color:var(--terminal-ink-soft);text-transform:uppercase;letter-spacing:1px;margin-bottom:12px;">💡 Categorias sem orçamento</div>
           <div style="display:flex;flex-wrap:wrap;gap:8px;">
             ${sem.map(s => `
-              <button onclick="VM._abrirNovoOrcamento('${s.categoria}'${s.sugestao?`,${s.sugestao}`:''})" style="background:rgba(255,255,255,0.04);border:1px solid #1f2937;color:var(--terminal-ink-soft);border-radius:8px;padding:6px 12px;cursor:pointer;font-size:0.78rem;transition:all 0.2s;" onmouseover="this.style.borderColor='#10B981';this.style.color='#10B981'" onmouseout="this.style.borderColor='#1f2937';this.style.color='#888'">
-                ${s.label}${s.sugestao?` · ${this.fmt(s.sugestao)}/mês`:''} <span style="color:#10B981;margin-left:4px;">+</span>
+              <button onclick="VM._abrirNovoOrcamento(${vmJs(s.categoria)}${s.sugestao?`,${s.sugestao}`:''})" style="background:rgba(255,255,255,0.04);border:1px solid #1f2937;color:var(--terminal-ink-soft);border-radius:8px;padding:6px 12px;cursor:pointer;font-size:0.78rem;transition:all 0.2s;" onmouseover="this.style.borderColor='#10B981';this.style.color='#10B981'" onmouseout="this.style.borderColor='#1f2937';this.style.color='#888'">
+                ${vmEsc(s.label)}${s.sugestao?` · ${this.fmt(s.sugestao)}/mês`:''} <span style="color:#10B981;margin-left:4px;">+</span>
               </button>`).join('')}
           </div>
         </div>
@@ -17137,7 +17160,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
         <div style="color:var(--terminal-ink-soft);font-size:0.82rem;margin-bottom:20px;">${catLabel[cat] || cat}</div>
         <div style="display:flex;flex-direction:column;gap:12px;">
           <input type="hidden" id="orc-edit-id" value="${id}">
-          <input type="hidden" id="orc-cat" value="${cat}">
+          <input type="hidden" id="orc-cat" value="${vmEsc(cat)}">
           <div>
             <label style="font-size:0.75rem;color:var(--terminal-ink-soft);display:block;margin-bottom:4px;">Limite (R$)</label>
             <input id="orc-limite" type="number" min="1" step="0.01" value="${limite}" style="background:#0d1117;border:1px solid #2a2a3e;color:#e0e0e0;border-radius:8px;padding:9px 12px;font-size:0.85rem;width:100%;">
@@ -17176,7 +17199,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
 
     this._deletarOrcamento = async (id, label, gasto) => {
       const nome = label.replace(/<[^>]*>/g,'').trim()
-      let msg = `Deseja excluir o orçamento <strong>"${nome}"</strong>?`
+      let msg = `Deseja excluir o orçamento <strong>"${vmEsc(nome)}"</strong>?`
       if (gasto > 0) msg += `<br><span style="font-size:0.8rem;color:#F59E0B;">⚠️ Já foram gastos ${this.fmt(gasto)} nesta categoria este mês.</span>`
       const ok = await this.vmConfirm(msg, { titulo: 'Excluir Orçamento', corBotao: '#ef4444', textoBotao: 'Excluir', icone: '🗑️' })
       if (!ok) return
@@ -17376,8 +17399,8 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
           🏆 Conquista Desbloqueada!
           <span style="background:${bg};border:1px solid ${cor}33;border-radius:50px;padding:1px 7px;font-size:0.58rem;">${conquista.raridade}</span>
         </div>
-        <div style="font-size:0.95rem;font-weight:800;color:#f8fafc;margin-bottom:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${conquista.titulo}</div>
-        <div style="font-size:0.75rem;color:#64748b;line-height:1.4;margin-bottom:6px;">${conquista.descricao}</div>
+        <div style="font-size:0.95rem;font-weight:800;color:#f8fafc;margin-bottom:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${vmEsc(conquista.titulo)}</div>
+        <div style="font-size:0.75rem;color:#64748b;line-height:1.4;margin-bottom:6px;">${vmEsc(conquista.descricao)}</div>
         <div style="font-size:0.72rem;color:${cor};font-weight:700;">
           <i class="fas fa-star" style="font-size:0.65rem;"></i> +${conquista.pontos} pontos
         </div>
@@ -17452,7 +17475,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
             <div style="background:#111827;border:1px solid #1f2937;border-radius:10px;padding:14px 16px;">
               <div style="font-size:1.4rem;margin-bottom:6px;">${s.icon}</div>
               <div style="font-size:1.4rem;font-weight:800;color:${s.cor};">${s.val}</div>
-              <div style="font-size:0.72rem;color:var(--terminal-ink-soft);">${s.label}</div>
+              <div style="font-size:0.72rem;color:var(--terminal-ink-soft);">${vmEsc(s.label)}</div>
             </div>`).join('')}
         </div>
 
@@ -17486,15 +17509,15 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
                   return `<tr data-rec-idx="${idx}" style="border-bottom:1px solid #1a1a2e;transition:background 0.15s;" onmouseover="this.style.background='rgba(255,255,255,0.02)'" onmouseout="this.style.background=''">
                     <td style="padding:12px 16px;">
                       <div style="font-weight:600;display:flex;align-items:center;gap:6px;">
-                        ${r.descricao}
+                        ${vmEsc(r.descricao)}
                         ${isVar ? '<span style="background:rgba(251,191,36,0.15);color:#fbbf24;border:1px solid rgba(251,191,36,0.3);border-radius:10px;padding:1px 7px;font-size:0.65rem;font-weight:700;">&#8597; Variável</span>' : ''}
                       </div>
-                      <div style="font-size:0.7rem;color:var(--terminal-ink-soft);">${r.categoria} · Dia ${r.dia_vencimento}</div>
+                      <div style="font-size:0.7rem;color:var(--terminal-ink-soft);">${vmEsc(r.categoria)} · Dia ${r.dia_vencimento}</div>
                       ${r.ativa && !r.valor_variavel ? '<div style="font-size:0.67rem;color:#475569;margin-top:2px;">&#128197; Próximo: ' + valorLabel + ' · dia ' + Math.min(r.dia_vencimento||1, new Date(new Date().getFullYear(), new Date().getMonth()+1, 0).getDate()) + '</div>' : r.ativa && r.valor_variavel ? '<div style="font-size:0.67rem;color:#475569;margin-top:2px;">&#128197; Próximo: valor a definir</div>' : ''}
                     </td>
                     <td style="padding:12px 16px;">
                       <span style="background:${cfg.bg};color:${cfg.cor};border:1px solid ${cfg.cor}33;border-radius:20px;padding:3px 10px;font-size:0.7rem;font-weight:700;">
-                        <i class="fas ${cfg.icon}"></i> ${cfg.label}
+                        <i class="fas ${cfg.icon}"></i> ${vmEsc(cfg.label)}
                       </span>
                     </td>
                     <td style="padding:12px 16px;text-align:right;font-weight:700;color:${isVar ? '#fbbf24' : cfg.cor};">${valorLabel}</td>
@@ -17683,7 +17706,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
               <div style="display:flex;justify-content:space-between;align-items:center;background:rgba(255,255,255,0.03);border-radius:8px;padding:7px 12px;font-size:0.8rem;">
                 <span style="color:#94a3b8;">${MESES[(h.mes||1)-1]}/${h.ano}</span>
                 <span style="font-weight:700;color:${corTipo};">${this.fmt(h.valor)}</span>
-                ${h.observacao ? `<span style="color:var(--terminal-ink-soft);font-size:0.7rem;max-width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${h.observacao}">${h.observacao}</span>` : ''}
+                ${h.observacao ? `<span style="color:var(--terminal-ink-soft);font-size:0.7rem;max-width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${vmEsc(h.observacao)}">${vmEsc(h.observacao)}</span>` : ''}
               </div>
             `).join('')}
           </div>
@@ -17692,7 +17715,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
 
       this.showModal(`
         <div style="font-size:1.1rem;font-weight:700;margin-bottom:4px;">
-          <i class="fas fa-paper-plane" style="color:${corTipo};"></i> Lançar: ${descricao}
+          <i class="fas fa-paper-plane" style="color:${corTipo};"></i> Lançar: ${vmEsc(descricao)}
         </div>
         <div style="font-size:0.78rem;color:var(--terminal-ink-soft);margin-bottom:16px;">
           ${isVar ? '↕ Recorrência variável — confirme o valor deste mês' : '🔒 Recorrência fixa — confirme o lançamento'}
@@ -17790,7 +17813,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
       modal.innerHTML = `
         <div style="background:#1e293b;border:1px solid rgba(255,255,255,0.1);border-radius:18px;padding:24px;width:100%;max-width:420px;">
           <div style="font-size:1.05rem;font-weight:700;color:#F8FAFC;margin-bottom:8px;">🗑️ Excluir Recorrência</div>
-          <div style="color:#94A3B8;font-size:0.85rem;margin-bottom:18px;">Excluir <strong style="color:#F8FAFC;">"${desc}"</strong>?</div>
+          <div style="color:#94A3B8;font-size:0.85rem;margin-bottom:18px;">Excluir <strong style="color:#F8FAFC;">"${vmEsc(desc)}"</strong>?</div>
           <div style="display:flex;align-items:flex-start;gap:10px;background:rgba(239,68,68,0.07);border:1px solid rgba(239,68,68,0.2);border-radius:10px;padding:12px;margin-bottom:18px;">
             <div style="font-size:1.3rem;margin-top:2px;">⚠️</div>
             <div>
@@ -17827,7 +17850,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
       const inp = (id, label, val, type='text') => `
         <div style="margin-bottom:12px;">
           <label style="color:#94A3B8;font-size:0.78rem;font-weight:600;display:block;margin-bottom:5px;">${label}</label>
-          <input id="${id}" type="${type}" value="${val ?? ''}" style="width:100%;padding:9px 12px;background:#0f172a;border:1px solid rgba(255,255,255,0.1);border-radius:9px;color:#f1f5f9;font-size:0.85rem;box-sizing:border-box;">
+          <input id="${id}" type="${type}" value="${vmEsc(val ?? '')}" style="width:100%;padding:9px 12px;background:#0f172a;border:1px solid rgba(255,255,255,0.1);border-radius:9px;color:#f1f5f9;font-size:0.85rem;box-sizing:border-box;">
         </div>`
       const isVar = rec.valor_variavel == 1
       modal.innerHTML = `
@@ -17921,7 +17944,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
       const media = hist.length > 0 ? totalGasto / hist.length : 0
 
       this.showModal(`
-        <div style="font-size:1.1rem;font-weight:700;margin-bottom:4px;">📊 Histórico: ${descricao}</div>
+        <div style="font-size:1.1rem;font-weight:700;margin-bottom:4px;">📊 Histórico: ${vmEsc(descricao)}</div>
         <div style="font-size:0.78rem;color:var(--terminal-ink-soft);margin-bottom:16px;">${hist.length} lançamento(s) registrado(s)${isVar?' · Valor variável':''}</div>
 
         ${hist.length > 0 ? `
@@ -17934,7 +17957,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
           ].map(s => `
             <div style="background:#0d1117;border:1px solid #1f2937;border-radius:10px;padding:12px;text-align:center;">
               <div style="font-size:1.1rem;font-weight:800;color:${s.cor};">${s.val}</div>
-              <div style="font-size:0.68rem;color:var(--terminal-ink-soft);margin-top:3px;">${s.label}</div>
+              <div style="font-size:0.68rem;color:var(--terminal-ink-soft);margin-top:3px;">${vmEsc(s.label)}</div>
             </div>`).join('')}
         </div>
 
@@ -17944,7 +17967,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
             <div style="display:flex;justify-content:space-between;align-items:center;background:rgba(255,255,255,0.03);border:1px solid #1f2937;border-radius:8px;padding:10px 14px;">
               <div>
                 <div style="font-size:0.82rem;font-weight:600;color:#e0e0e0;">${MESES[(h.mes||1)-1]} ${h.ano}</div>
-                ${h.observacao ? `<div style="font-size:0.7rem;color:var(--terminal-ink-soft);margin-top:2px;">${h.observacao}</div>` : ''}
+                ${h.observacao ? `<div style="font-size:0.7rem;color:var(--terminal-ink-soft);margin-top:2px;">${vmEsc(h.observacao)}</div>` : ''}
               </div>
               <div style="text-align:right;">
                 <div style="font-size:1rem;font-weight:700;color:${corTipo};">${this.fmt(h.valor)}</div>
@@ -18067,7 +18090,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
                   const corSaldo = f.saldo >= 0 ? '#10B981' : '#F43F5E'
                   const pctEnt   = f.entradas + f.saidas > 0 ? Math.round(f.entradas / (f.entradas + f.saidas) * 100) : 50
                   return `<tr style="border-bottom:1px solid #1a1a2e;">
-                    <td style="padding:10px 12px;font-weight:600;">${f.label}</td>
+                    <td style="padding:10px 12px;font-weight:600;">${vmEsc(f.label)}</td>
                     <td style="padding:10px 12px;text-align:right;color:#10B981;font-weight:600;">${this.fmt(f.entradas)}</td>
                     <td style="padding:10px 12px;text-align:right;color:#F43F5E;font-weight:600;">${this.fmt(f.saidas)}</td>
                     <td style="padding:10px 12px;text-align:right;color:${corSaldo};font-weight:700;">${this.fmt(f.saldo)}</td>
@@ -18273,7 +18296,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:14px;margin-bottom:20px;">
         <div style="background:#111827;border:1px solid ${t.cor}44;border-radius:10px;padding:16px 18px;">
           <div style="font-size:0.65rem;color:var(--terminal-ink-soft);text-transform:uppercase;letter-spacing:1px;margin-bottom:4px;">Tendência</div>
-          <div style="font-size:1.3rem;font-weight:800;color:${t.cor};">${t.icon} ${t.label}</div>
+          <div style="font-size:1.3rem;font-weight:800;color:${t.cor};">${t.icon} ${vmEsc(t.label)}</div>
         </div>
         <div style="background:#111827;border:1px solid #1f2937;border-radius:10px;padding:16px 18px;">
           <div style="font-size:0.65rem;color:var(--terminal-ink-soft);text-transform:uppercase;letter-spacing:1px;margin-bottom:4px;">Média Mensal</div>
@@ -18331,7 +18354,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
             return cenarios.map(c => {
               const val = med * c.mult * 12
               return `<div style="background:rgba(255,255,255,0.02);border:1px solid ${c.cor}33;border-radius:10px;padding:14px;text-align:center;">
-                <div style="font-size:0.78rem;color:${c.cor};font-weight:700;margin-bottom:4px;">${c.label}</div>
+                <div style="font-size:0.78rem;color:${c.cor};font-weight:700;margin-bottom:4px;">${vmEsc(c.label)}</div>
                 <div style="font-size:1.05rem;font-weight:800;color:#F1F5F9;">${this.fmt(val)}</div>
                 <div style="font-size:0.68rem;color:#475569;margin-top:3px;">${c.desc}</div>
               </div>`
@@ -18470,7 +18493,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
       if (!window.jspdf) {
         await new Promise((resolve, reject) => {
           const s = document.createElement('script')
-          s.src = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'
+          s.src = '/static/vendor/jspdf.umd.min.js'
           s.onload = resolve; s.onerror = reject; document.head.appendChild(s)
         })
       }
@@ -18621,7 +18644,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
                 ${p.destaque ? `<div style="position:absolute;top:-10px;left:50%;transform:translateX(-50%);background:${p.cor};color:#fff;font-size:0.6rem;font-weight:700;padding:3px 10px;border-radius:20px;white-space:nowrap;">${p.destaque_label}</div>` : ''}
                 <div style="text-align:center;margin-bottom:12px;">
                   <div style="font-size:1.6rem;">${p.emoji}</div>
-                  <div style="font-size:0.85rem;font-weight:700;margin-top:4px;">${p.nome}</div>
+                  <div style="font-size:0.85rem;font-weight:700;margin-top:4px;">${vmEsc(p.nome)}</div>
                   <div style="font-size:1.3rem;font-weight:800;color:${p.cor};margin-top:4px;">${p.preco}</div>
                   <div style="font-size:0.65rem;color:var(--terminal-ink-soft);">${p.periodo}</div>
                 </div>
@@ -18669,7 +18692,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
     this.showModal(`
       <div style="text-align:center;margin-bottom:20px;">
         <div style="font-size:2.5rem;margin-bottom:8px;">⭐</div>
-        <div style="font-size:1.2rem;font-weight:700;">Assinar ${cfg.nome}</div>
+        <div style="font-size:1.2rem;font-weight:700;">Assinar ${vmEsc(cfg.nome)}</div>
         <div style="font-size:1.5rem;font-weight:800;color:${cfg.cor};margin-top:4px;">${cfg.valor}</div>
       </div>
 
@@ -18693,7 +18716,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
               <label style="display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 8px;background:${i===0?'rgba(59,130,246,0.1)':'rgba(255,255,255,0.03)'};border:2px solid ${i===0?'#3B82F6':'#1f2937'};border-radius:8px;cursor:pointer;text-align:center;transition:all 0.2s;" id="pay-opt-${f.val}" onclick="VM._selPagamento('${f.val}')">
                 <input type="radio" name="forma-pag" value="${f.val}" ${i===0?'checked':''} style="display:none;">
                 <i class="${f.icon}" style="font-size:1.2rem;color:${i===0?'#3B82F6':'#7A8B80'}" id="pay-icon-${f.val}"></i>
-                <span style="font-size:0.72rem;font-weight:700;color:${i===0?'#e0e0e0':'#7A8B80'}" id="pay-lbl-${f.val}">${f.label}</span>
+                <span style="font-size:0.72rem;font-weight:700;color:${i===0?'#e0e0e0':'#7A8B80'}" id="pay-lbl-${f.val}">${vmEsc(f.label)}</span>
                 <span style="font-size:0.62rem;color:var(--terminal-ink-soft);">${f.desc}</span>
               </label>`).join('')}
           </div>
@@ -18955,14 +18978,14 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
                 
                 <!-- Actions -->
                 <div style="display:grid;grid-template-columns:1fr auto auto;gap:8px;">
-                  <button onclick="VM.modalDepositoReservaEsp(${r.id}, '${r.name.replace(/'/g,"\'")}', ${r.target_amount - r.current_amount})"
+                  <button onclick="VM.modalDepositoReservaEsp(${r.id}, ${vmJs(r.name)}, ${r.target_amount - r.current_amount})"
                     style="background:linear-gradient(135deg,${info.color},${info.color}cc);color:#fff;border:none;padding:10px;border-radius:10px;font-weight:700;cursor:pointer;font-size:0.8rem;">
                     ＋ Depositar
                   </button>
                   <button onclick="VM.modalEditarReservaEsp(${r.id})"
                     title="Editar"
                     style="background:#1e293b;color:#94A3B8;border:none;padding:10px 12px;border-radius:10px;cursor:pointer;font-size:0.85rem;">✏️</button>
-                  <button onclick="VM.deletarReservaEsp(${r.id}, '${r.name.replace(/'/g,"\'")}', ${r.current_amount})"
+                  <button onclick="VM.deletarReservaEsp(${r.id}, ${vmJs(r.name)}, ${r.current_amount})"
                     title="Excluir"
                     style="background:#1e293b;color:#94A3B8;border:none;padding:10px 12px;border-radius:10px;cursor:pointer;font-size:0.85rem;">🗑️</button>
                 </div>
@@ -19495,7 +19518,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
                 <span style="font-size:1.1rem;">${g.icone}</span>
                 <div style="flex:1;">
                   <div style="display:flex;justify-content:space-between;margin-bottom:3px;">
-                    <span style="font-size:0.8rem;color:#F1F5F9;font-weight:600;">${g.label} (${g.qtd})</span>
+                    <span style="font-size:0.8rem;color:#F1F5F9;font-weight:600;">${vmEsc(g.label)} (${g.qtd})</span>
                     <span style="font-size:0.8rem;color:#A78BFA;font-weight:700;">R$ ${fmtBRL(g.total)}/mês</span>
                   </div>
                   <div style="background:rgba(255,255,255,0.05);border-radius:4px;height:5px;overflow:hidden;">
@@ -19597,7 +19620,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
           <div>
             <h3 style="color:#F59E0B;font-size:1rem;font-weight:800;margin:0 0 3px;">💸 Reduzir Preço</h3>
             <p style="color:#94A3B8;font-size:0.82rem;margin:0;">
-              <strong style="color:#f1f5f9;">${nome}</strong>
+              <strong style="color:#f1f5f9;">${vmEsc(nome)}</strong>
               &nbsp;·&nbsp;
               Atual: <strong style="color:#F43F5E;">R$ ${(valorAtual||0).toLocaleString('pt-BR',{minimumFractionDigits:2})}/mês</strong>
             </p>
@@ -19698,8 +19721,8 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
           <label style="display:flex;align-items:center;gap:10px;padding:10px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.06);border-radius:8px;margin-bottom:6px;cursor:pointer;" onmouseover="this.style.borderColor='rgba(245,158,11,0.3)'" onmouseout="this.style.borderColor='rgba(255,255,255,0.06)'">
             <input type="radio" name="recorrencia-choice" value="${r.id}" style="accent-color:#F59E0B;flex-shrink:0;">
             <div style="flex:1;">
-              <div style="font-weight:700;color:#f1f5f9;font-size:0.85rem;">${r.descricao}</div>
-              <div style="font-size:0.72rem;color:#64748B;">Valor atual: R$ ${(r.valor||0).toLocaleString('pt-BR',{minimumFractionDigits:2})} · ${r.categoria || 'Sem categoria'}</div>
+              <div style="font-weight:700;color:#f1f5f9;font-size:0.85rem;">${vmEsc(r.descricao)}</div>
+              <div style="font-size:0.72rem;color:#64748B;">Valor atual: R$ ${(r.valor||0).toLocaleString('pt-BR',{minimumFractionDigits:2})} · ${vmEsc(r.categoria || 'Sem categoria')}</div>
             </div>
             <span style="background:rgba(245,158,11,0.15);color:#F59E0B;font-size:0.68rem;padding:2px 6px;border-radius:50px;font-weight:700;">${Math.round((r.similaridade||0)*100)}% similar</span>
           </label>`).join('')
@@ -19834,7 +19857,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
               <div style="width:36px;height:36px;background:rgba(249,115,22,0.15);border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:1.2rem;flex-shrink:0;">${cat.emoji||'📦'}</div>
               <div style="flex:1;">
                 <div style="display:flex;justify-content:space-between;margin-bottom:5px;">
-                  <span style="color:#f1f5f9;font-size:0.85rem;font-weight:600;">${cat.categoria}</span>
+                  <span style="color:#f1f5f9;font-size:0.85rem;font-weight:600;">${vmEsc(cat.categoria)}</span>
                   <span style="color:#FB923C;font-size:0.85rem;font-weight:700;">R$ ${fmtBRL(cat.total)}</span>
                 </div>
                 <div style="background:rgba(255,255,255,0.05);border-radius:4px;height:6px;overflow:hidden;">
@@ -19851,7 +19874,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
           ${compras_impulsivas.slice(0,10).map(c => {
             const scoreColor = c.impulsive_score >= 70 ? '#F43F5E' : c.impulsive_score >= 50 ? '#F97316' : '#FBBF24'
             return `<div style="display:flex;align-items:center;justify-content:space-between;padding:12px 0;border-bottom:1px solid rgba(255,255,255,0.04);">
-              <div style="flex:1;"><div style="color:#f1f5f9;font-size:0.88rem;font-weight:600;">${c.descricao}</div><div style="color:#64748B;font-size:0.75rem;">${fmtDate(c.data)} • ${c.categoria||'Outros'}</div></div>
+              <div style="flex:1;"><div style="color:#f1f5f9;font-size:0.88rem;font-weight:600;">${vmEsc(c.descricao)}</div><div style="color:#64748B;font-size:0.75rem;">${fmtDate(c.data)} • ${vmEsc(c.categoria||'Outros')}</div></div>
               <div style="text-align:right;"><div style="color:#FB923C;font-weight:700;">R$ ${fmtBRL(c.valor)}</div><div style="font-size:0.7rem;color:${scoreColor};font-weight:600;">Score ${c.impulsive_score}% impulsivo</div></div>
             </div>`
           }).join('')}
@@ -19924,7 +19947,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
                 <div style="display:flex;align-items:center;gap:12px;flex:1;">
                   <div style="width:44px;height:44px;background:rgba(59,130,246,0.12);border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:1.4rem;">${tipoIcon}</div>
                   <div>
-                    <div style="font-weight:700;color:#f1f5f9;margin-bottom:4px;">${r.normalized_description}</div>
+                    <div style="font-weight:700;color:#f1f5f9;margin-bottom:4px;">${vmEsc(r.normalized_description)}</div>
                     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                       <span style="font-size:0.72rem;color:${classifColor};font-weight:600;">${classifLabel}</span>
                       <span style="font-size:0.72rem;color:#64748B;">${r.frequencia_ocorrencias}× detectado</span>
@@ -19950,7 +19973,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
               ${r.ai_sugestao ? `<div style="margin-top:12px;padding:10px 14px;background:rgba(59,130,246,0.05);border:1px solid rgba(59,130,246,0.15);border-radius:8px;font-size:0.8rem;color:#93C5FD;line-height:1.5;">💡 ${r.ai_sugestao}</div>` : ''}
               ${r.status === 'ativo' ? `
               <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;">
-                <button onclick="VM.reduzirRecorrente(${r.id},'${r.normalized_description}',${r.valor_medio})" style="background:rgba(16,185,129,0.12);color:#10B981;border:1px solid rgba(16,185,129,0.25);padding:7px 14px;border-radius:8px;font-size:0.8rem;font-weight:600;cursor:pointer;">✂️ Registrar Redução</button>
+                <button onclick="VM.reduzirRecorrente(${r.id},${vmJs(r.normalized_description)},${r.valor_medio})" style="background:rgba(16,185,129,0.12);color:#10B981;border:1px solid rgba(16,185,129,0.25);padding:7px 14px;border-radius:8px;font-size:0.8rem;font-weight:600;cursor:pointer;">✂️ Registrar Redução</button>
               </div>` : r.status === 'reduzido' ? `<div style="margin-top:10px;font-size:0.75rem;color:#10B981;">✅ Reduzido — economia de R$ ${fmtBRL(r.economia_real_mensal||0)}/mês registrada</div>` : ''}
             </div>`
           }).join('')}
@@ -20331,7 +20354,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
 
     <!-- Mensagem principal -->
     <div style="background:linear-gradient(135deg,rgba(99,102,241,0.1),rgba(139,92,246,0.07));border:1px solid rgba(99,102,241,0.25);border-radius:14px;padding:16px 20px;margin-bottom:22px;">
-      <p style="color:#C4B5FD;font-size:0.88rem;margin:0;line-height:1.6;">${d.mensagem || ''}</p>
+      <p style="color:#C4B5FD;font-size:0.88rem;margin:0;line-height:1.6;">${vmEsc(d.mensagem || '')}</p>
     </div>
 
     <!-- Cenários de investimento -->
@@ -20341,7 +20364,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
         ${cenarios.map(c => `
         <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.06);border-radius:12px;padding:16px;">
           <div style="font-size:1.4rem;margin-bottom:6px;">${c.emoji}</div>
-          <div style="color:#f1f5f9;font-size:0.82rem;font-weight:700;margin-bottom:4px;">${c.nome}</div>
+          <div style="color:#f1f5f9;font-size:0.82rem;font-weight:700;margin-bottom:4px;">${vmEsc(c.nome)}</div>
           <div style="color:${riscoCor[c.risco]||'#94A3B8'};font-size:0.68rem;font-weight:600;margin-bottom:10px;">Risco: ${c.risco}</div>
           <div style="display:flex;justify-content:space-between;margin-bottom:4px;">
             <span style="color:#64748B;font-size:0.72rem;">12 meses</span>
@@ -20364,7 +20387,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
         <div style="display:flex;align-items:center;gap:10px;">
           <span style="font-size:1.3rem;">${cat.emoji}</span>
           <div>
-            <div style="color:#f1f5f9;font-size:0.85rem;font-weight:600;">${cat.categoria}</div>
+            <div style="color:#f1f5f9;font-size:0.85rem;font-weight:600;">${vmEsc(cat.categoria)}</div>
             <div style="color:#64748B;font-size:0.72rem;">Gasto: R$ ${fmtBRL(cat.valor_impulsivo)}</div>
           </div>
         </div>
@@ -20756,7 +20779,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
             <label class="form-label">Carregar Financiamento Cadastrado</label>
             <select id="amort-fin-select" class="form-input" onchange="VM.preencherDadosFinanciamento()">
               <option value="">— Preencher manualmente —</option>
-              ${financiamentos.map(f => `<option value="${f.id}" data-balance="${f.saldo_devedor}" data-installment="${f.valor_parcela}" data-months="${f.parcelas_restantes}" data-rate="${f.taxa_juros_anual}" data-system="${(f.sistema_amortizacao||'price').toUpperCase()}">${f.descricao} — R$ ${fmtBRL(f.saldo_devedor)}</option>`).join('')}
+              ${financiamentos.map(f => `<option value="${f.id}" data-balance="${f.saldo_devedor}" data-installment="${f.valor_parcela}" data-months="${f.parcelas_restantes}" data-rate="${f.taxa_juros_anual}" data-system="${(f.sistema_amortizacao||'price').toUpperCase()}">${vmEsc(f.descricao)} — R$ ${fmtBRL(f.saldo_devedor)}</option>`).join('')}
             </select>
           </div>` : `
           <div style="background:rgba(59,130,246,0.08);border:1px solid rgba(59,130,246,0.15);border-radius:10px;padding:12px 16px;margin-bottom:16px;">
@@ -21084,7 +21107,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
           <label style="color:#94A3B8;font-size:0.8rem;font-weight:600;display:block;margin-bottom:6px;">Vincular a investimento (opcional)</label>
           <select id="d52-investimento" style="width:100%;padding:10px;background:#0f172a;border:1px solid rgba(255,255,255,0.1);border-radius:10px;color:#f1f5f9;font-size:0.88rem;">
             <option value="">Nenhum investimento</option>
-            ${investimentos.map(i => `<option value="${i.id}" ${config.investimento_vinculado == i.id ? 'selected' : ''}>${i.nome} — ${i.tipo}</option>`).join('')}
+            ${investimentos.map(i => `<option value="${i.id}" ${config.investimento_vinculado == i.id ? 'selected' : ''}>${vmEsc(i.nome)} — ${i.tipo}</option>`).join('')}
           </select>
           <p style="color:#475569;font-size:0.72rem;margin:4px 0 0;">Ao marcar semana como concluida, o valor e depositado no investimento selecionado.</p>
         </div>
@@ -21093,7 +21116,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
           <label style="color:#94A3B8;font-size:0.8rem;font-weight:600;display:block;margin-bottom:6px;">Vincular a meta (opcional)</label>
           <select id="d52-meta" style="width:100%;padding:10px;background:#0f172a;border:1px solid rgba(255,255,255,0.1);border-radius:10px;color:#f1f5f9;font-size:0.88rem;">
             <option value="">Nenhuma meta</option>
-            ${metas.map(m => `<option value="${m.id}" ${config.meta_vinculada == m.id ? 'selected' : ''}>${m.titulo}</option>`).join('')}
+            ${metas.map(m => `<option value="${m.id}" ${config.meta_vinculada == m.id ? 'selected' : ''}>${vmEsc(m.titulo)}</option>`).join('')}
           </select>
         </div>
 
@@ -21226,7 +21249,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
               <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;">
                 ${this._extrairAcoesResposta(m.resposta_ia).map(a => `
                   <button onclick="VM.navigate('${a.rota}')" style="background:rgba(47,191,113,0.1);color:#2FBF71;border:1px solid rgba(47,191,113,0.25);padding:3px 10px;border-radius:8px;font-size:0.73rem;cursor:pointer;">
-                    ${a.label}
+                    ${vmEsc(a.label)}
                   </button>`).join('')}
                 <button onclick="VM._favoritarResposta(${m.id || 0},'${(m.mensagem_usuario||'').replace(/'/g,'\\\'').slice(0,50)}')" title="Favoritar" style="background:rgba(245,158,11,0.08);color:#F59E0B;border:1px solid rgba(245,158,11,0.2);padding:3px 8px;border-radius:8px;font-size:0.73rem;cursor:pointer;">
                   ⭐
@@ -21253,7 +21276,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
                 <strong style="color:var(--terminal-ink-soft);">Experimente perguntar:</strong>
               </div>
               <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:16px;">
-                ${sugestoesPadrao.map(s => `<button onclick="VM.assistenteSend('${s}')" style="background:#1a2a1a;border:1px solid #2FBF71;color:#2FBF71;padding:6px 14px;border-radius:20px;font-size:0.8rem;cursor:pointer;transition:all 0.2s;" onmouseover="this.style.background='#2FBF71';this.style.color='#000'" onmouseout="this.style.background='#1a2a1a';this.style.color='#2FBF71'">${s}</button>`).join('')}
+                ${sugestoesPadrao.map(s => `<button onclick="VM.assistenteSend(${vmJs(s)})" style="background:#1a2a1a;border:1px solid #2FBF71;color:#2FBF71;padding:6px 14px;border-radius:20px;font-size:0.8rem;cursor:pointer;transition:all 0.2s;" onmouseover="this.style.background='#2FBF71';this.style.color='#000'" onmouseout="this.style.background='#1a2a1a';this.style.color='#2FBF71'">${vmEsc(s)}</button>`).join('')}
               </div>
             </div>
           ` : renderHistorico(historico)}
@@ -21261,7 +21284,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
 
         <!-- Sugestões rápidas -->
         <div id="chat-sugestoes" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;">
-          ${sugestoesPadrao.slice(0, 4).map(s => `<button onclick="VM.assistenteSend('${s}')" style="background:#1a2a1a;border:1px solid #2a3a2a;color:var(--terminal-ink-soft);padding:4px 12px;border-radius:16px;font-size:0.77rem;cursor:pointer;transition:all 0.15s;" onmouseover="this.style.borderColor='#2FBF71';this.style.color='#2FBF71'" onmouseout="this.style.borderColor='#2a3a2a';this.style.color='#888'">${s}</button>`).join('')}
+          ${sugestoesPadrao.slice(0, 4).map(s => `<button onclick="VM.assistenteSend(${vmJs(s)})" style="background:#1a2a1a;border:1px solid #2a3a2a;color:var(--terminal-ink-soft);padding:4px 12px;border-radius:16px;font-size:0.77rem;cursor:pointer;transition:all 0.15s;" onmouseover="this.style.borderColor='#2FBF71';this.style.color='#2FBF71'" onmouseout="this.style.borderColor='#2a3a2a';this.style.color='#888'">${vmEsc(s)}</button>`).join('')}
         </div>
 
         <!-- Input Area -->
@@ -21401,9 +21424,9 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
               <label style="font-size:0.75rem;color:var(--terminal-ink-soft);display:block;margin-bottom:6px;">🏦 Banco / Template (detecta colunas automaticamente)</label>
               <div style="display:flex;gap:8px;flex-wrap:wrap;" id="imp-banco-chips">
                 ${(window.__impTemplates||[{nome:'Nubank',banco:'nubank'},{nome:'Itaú',banco:'itau'},{nome:'Bradesco',banco:'bradesco'},{nome:'Inter',banco:'inter'},{nome:'C6 Bank',banco:'c6'},{nome:'Genérico',banco:'generico'}]).map(t => `
-                  <button onclick="VM._impSelecionarBanco('${t.banco}','${t.nome}')" id="imp-banco-${t.banco}"
+                  <button onclick="VM._impSelecionarBanco(${vmJs(t.banco)},${vmJs(t.nome)})" id="imp-banco-${vmEsc(t.banco)}"
                     style="background:rgba(255,255,255,0.05);border:1px solid #1f2937;color:var(--terminal-ink-soft);border-radius:20px;padding:5px 12px;cursor:pointer;font-size:0.75rem;transition:all 0.2s;">
-                    ${t.nome}
+                    ${vmEsc(t.nome)}
                   </button>`).join('')}
                 <button onclick="VM._impSalvarTemplate()" title="Salvar template atual"
                   style="background:rgba(251,191,36,0.08);border:1px solid rgba(251,191,36,0.2);color:#fbbf24;border-radius:20px;padding:5px 12px;cursor:pointer;font-size:0.72rem;">
@@ -21531,7 +21554,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
         info.style.color = '#10B981'
         window.__impTemplateSelecionado = tpl
       } else if (banco !== 'generico') {
-        info.innerHTML = `⚙️ Usando template padrão para ${nome}`
+        info.innerHTML = `⚙️ Usando template padrão para ${vmEsc(nome)}`
         info.style.color = '#94a3b8'
         window.__impTemplateSelecionado = null
       } else {
@@ -21601,16 +21624,16 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
       })
       if (r.success) {
         this.closeModal()
-        this.toast(`✅ Template "${nome}" salvo!`)
+        this.toast(`✅ Template "${vmEsc(nome)}" salvo!`)
         await this._impCarregarTemplates()
         // Reatualizar chips na página
         const chipsEl = document.getElementById('imp-banco-chips')
         if (chipsEl) {
           const tpls = window.__impTemplates || []
           chipsEl.innerHTML = tpls.map(t => `
-            <button onclick="VM._impSelecionarBanco('${t.banco}','${t.nome}')" id="imp-banco-${t.banco}"
+            <button onclick="VM._impSelecionarBanco(${vmJs(t.banco)},${vmJs(t.nome)})" id="imp-banco-${vmEsc(t.banco)}"
               style="background:rgba(255,255,255,0.05);border:1px solid #1f2937;color:var(--terminal-ink-soft);border-radius:20px;padding:5px 12px;cursor:pointer;font-size:0.75rem;">
-              ${t.nome}
+              ${vmEsc(t.nome)}
             </button>`).join('') +
             `<button onclick="VM._impSalvarTemplate()" style="background:rgba(251,191,36,0.08);border:1px solid rgba(251,191,36,0.2);color:#fbbf24;border-radius:20px;padding:5px 12px;cursor:pointer;font-size:0.72rem;">💾 Salvar template</button>`
         }
@@ -21628,13 +21651,13 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
     if (window.pdfjsLib) return window.pdfjsLib
     await new Promise((resolve, reject) => {
       const s = document.createElement('script')
-      s.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js'
+      s.src = '/static/vendor/pdf.min.js'
       s.onload = resolve
       s.onerror = reject
       document.head.appendChild(s)
     })
     if (!window.pdfjsLib) throw new Error('pdf.js não carregou')
-    window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc = '/static/vendor/pdf.worker.min.js'
     return window.pdfjsLib
   },
 
@@ -21732,12 +21755,12 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
 
   // ── Criar investimento a partir de sugestão do preview ────────────────────
   async _impSugerirInvestimento(idx, nome, tipo, valor, data) {
-    const ok = await this._confirmar(`Criar <b>${nome}</b> como investimento de <b>R$ ${Number(valor).toFixed(2)}</b>?`)
+    const ok = await this._confirmar(`Criar <b>${vmEsc(nome)}</b> como investimento de <b>R$ ${Number(valor).toFixed(2)}</b>?`)
     if (!ok) return
     try {
       const resp = await this.api('POST', 'importacao/criar-investimento', { nome, tipo, valor_investido: valor, data_inicio: data })
       if (resp.sucesso) {
-        this.toast(`✅ ${resp.mensagem}`, 'success')
+        this.toast(`✅ ${vmEsc(resp.mensagem)}`, 'success')
         const el = document.querySelector(`#imp-linha-${idx} [onclick*="_impSugerirInvestimento"]`)
         if (el) el.remove()
       } else {
@@ -21748,12 +21771,12 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
 
   // ── Criar recorrência a partir de sugestão do preview ─────────────────────
   async _impSugerirRecorrencia(idx, descricao, categoria, valor, tipo_rec, meio) {
-    const ok = await this._confirmar(`Criar recorrência <b>${descricao}</b> (${tipo_rec}) de <b>R$ ${Number(valor).toFixed(2)}/mês</b>?`)
+    const ok = await this._confirmar(`Criar recorrência <b>${vmEsc(descricao)}</b> (${tipo_rec}) de <b>R$ ${Number(valor).toFixed(2)}/mês</b>?`)
     if (!ok) return
     try {
       const resp = await this.api('POST', 'importacao/criar-recorrencia', { descricao, categoria, valor, tipo: tipo_rec, meio_pagamento: meio })
       if (resp.sucesso) {
-        this.toast(`✅ ${resp.mensagem}`, 'success')
+        this.toast(`✅ ${vmEsc(resp.mensagem)}`, 'success')
         const el = document.querySelector(`#imp-linha-${idx} [onclick*="_impSugerirRecorrencia"]`)
         if (el) el.remove()
       } else if (resp.error?.includes('Já existe')) {
@@ -21814,7 +21837,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
       for (const c of (resp.cartoes || [])) {
         const disp = (c.limite_disponivel || 0).toFixed(2)
         const total = (c.limite_total || 0).toFixed(2)
-        sel.innerHTML += `<option value="${c.id}">${c.nome} (${c.bandeira || ''}) — Disponível: R$ ${disp} / R$ ${total}</option>`
+        sel.innerHTML += `<option value="${c.id}">${vmEsc(c.nome)} (${vmEsc(c.bandeira || '')}) — Disponível: R$ ${disp} / R$ ${total}</option>`
       }
 
       // Badge de stats
@@ -21849,11 +21872,11 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
           }))
           const dupCheck = await this.api('POST', 'importacao/verificar-duplicatas', { registros: regsParaVerif })
           if ((dupCheck.duplicatas || []).length > 0) {
-            const dupHashes = new Set(dupCheck.duplicatas.map(d => `${d.data}|${d.descricao?.toLowerCase().trim()}|${Number(d.valor).toFixed(2)}`))
+            const dupHashes = new Set(dupCheck.duplicatas.map(d => `${d.data}|${vmEsc(d.descricao?.toLowerCase().trim())}|${Number(d.valor).toFixed(2)}`))
             // Marcar registros duplicados no preview
             this._impData.preview = this._impData.preview.map(p => ({
               ...p,
-              duplicata_log: dupHashes.has(`${p.data}|${p.descricao?.toLowerCase().trim()}|${Number(p.valor).toFixed(2)}`)
+              duplicata_log: dupHashes.has(`${p.data}|${vmEsc(p.descricao?.toLowerCase().trim())}|${Number(p.valor).toFixed(2)}`)
             }))
             const nDup = dupCheck.duplicatas.length
             const alertasEl = document.getElementById('imp-alertas')
@@ -21928,7 +21951,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
       const invNomeSafe = inv ? (inv.nome||'').replace(/'/g, '&#39;') : ''
       const invBadge = inv
         ? `<span style="background:rgba(16,185,129,0.15);color:#10b981;padding:2px 8px;border-radius:12px;font-size:0.72rem;border:1px dashed #10b981;cursor:pointer;"
-            onclick="VM._impSugerirInvestimento(${item.linha-1}, '${invNomeSafe}', '${inv.tipo}', ${item.valor}, '${item.data}')"
+            onclick="VM._impSugerirInvestimento(${item.linha-1}, ${vmJs(inv ? (inv.nome || '') : '')}, '${inv.tipo}', ${item.valor}, '${item.data}')"
             title="Clique para criar como investimento">💰 Investimento? <span style="font-size:0.65rem;opacity:0.8;">(clique para criar)</span></span>`
         : ''
 
@@ -21937,14 +21960,14 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
       const recDescSafe = rec ? (rec.descricao||'').replace(/'/g, '&#39;') : ''
       const recBadge = rec
         ? `<span style="background:rgba(251,146,60,0.15);color:#fb923c;padding:2px 8px;border-radius:12px;font-size:0.72rem;border:1px dashed #fb923c;cursor:pointer;"
-            onclick="VM._impSugerirRecorrencia(${item.linha-1}, '${recDescSafe}', '${rec.categoria}', ${item.valor}, '${rec.tipo_rec}', '${item.meio_pagamento||'outros'}')"
+            onclick="VM._impSugerirRecorrencia(${item.linha-1}, ${vmJs(rec ? (rec.descricao || '') : '')}, ${vmJs(rec.categoria)}, ${item.valor}, '${rec.tipo_rec}', '${item.meio_pagamento||'outros'}')"
             title="Clique para criar recorrência">🔄 Recorrente? <span style="font-size:0.65rem;opacity:0.8;">(clique para criar)</span></span>`
         : ''
 
       const tagBadge = tagSug
         ? tagSug.nova
-          ? `<span style="background:rgba(139,92,246,0.15);color:#8b5cf6;padding:2px 8px;border-radius:12px;font-size:0.72rem;border:1px dashed #8b5cf6;">🏷✨ ${tagSug.nome} <span style="font-size:0.65rem;opacity:0.8;">(nova)</span></span>`
-          : `<span style="background:rgba(139,92,246,0.15);color:#8b5cf6;padding:2px 8px;border-radius:12px;font-size:0.72rem;">🏷 ${tagSug.nome}</span>`
+          ? `<span style="background:rgba(139,92,246,0.15);color:#8b5cf6;padding:2px 8px;border-radius:12px;font-size:0.72rem;border:1px dashed #8b5cf6;">🏷✨ ${vmEsc(tagSug.nome)} <span style="font-size:0.65rem;opacity:0.8;">(nova)</span></span>`
+          : `<span style="background:rgba(139,92,246,0.15);color:#8b5cf6;padding:2px 8px;border-radius:12px;font-size:0.72rem;">🏷 ${vmEsc(tagSug.nome)}</span>`
         : ''
 
       const status = item.status_sugerido || 'pago'
@@ -21953,12 +21976,12 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
         : `<span style="background:rgba(47,191,113,0.12);color:#2FBF71;padding:2px 8px;border-radius:12px;font-size:0.72rem;">✅ pago</span>`
 
       const tagOptions = tags.map(t =>
-        `<option value="${t.id}" ${tagSug?.id === t.id ? 'selected' : ''}>${t.nome}</option>`
+        `<option value="${t.id}" ${tagSug?.id === t.id ? 'selected' : ''}>${vmEsc(t.nome)}</option>`
       ).join('')
 
       const cartoes = this._impData?.cartoes || []
       const cartaoOptions = cartoes.map(c =>
-        `<option value="${c.id}">${c.nome}</option>`
+        `<option value="${c.id}">${vmEsc(c.nome)}</option>`
       ).join('')
 
       const checkedStr = decisao ? 'checked' : ''
@@ -21983,7 +22006,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
 
             <div style="flex:1;min-width:0;">
               <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:6px;">
-                <span style="color:#e0e0e0;font-size:0.88rem;font-weight:600;">${item.descricao}</span>
+                <span style="color:#e0e0e0;font-size:0.88rem;font-weight:600;">${vmEsc(item.descricao)}</span>
                 ${dupBadge}${parcBadge}${tagBadge}${statusBadge}${invBadge}${recBadge}
               </div>
               <div style="display:flex;flex-wrap:wrap;gap:10px;font-size:0.8rem;color:#aaa;margin-bottom:6px;">
@@ -21992,12 +22015,12 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
                 <select id="imp-cat-${idx}"
                   style="background:rgba(0,0,0,0.4);border:1px solid rgba(47,191,113,0.25);color:#2FBF71;padding:3px 8px;border-radius:6px;font-size:0.75rem;font-weight:600;cursor:pointer;"
                   title="Categoria (editável)">
-                  ${['Alimentação','Moradia','Transporte','Saúde','Educação','Lazer','Vestuário','Assinaturas','Investimento','Beleza','Pets','Tecnologia','Viagem','Outros'].map(c=>`<option value="${c}" ${c===item.categoria?'selected':''}>${c}</option>`).join('')}
+                  ${['Alimentação','Moradia','Transporte','Saúde','Educação','Lazer','Vestuário','Assinaturas','Investimento','Beleza','Pets','Tecnologia','Viagem','Outros'].map(c=>`<option value="${c}" ${vmEsc(c===item.categoria?'selected':'')}>${c}</option>`).join('')}
                 </select>
                 <span id="imp-meio-label-${idx}">${meioLabel}</span>
               </div>
 
-              ${dup ? `<div style="background:rgba(${dup.nivel==='provavel'?'239,68,68':dup.nivel==='recorrente'?'168,85,247':'245,158,11'},0.1);border-radius:6px;padding:6px 10px;font-size:0.78rem;color:${dup.nivel==='provavel'?'#ef4444':dup.nivel==='recorrente'?'#a855f7':'#f59e0b'};margin-bottom:6px;">⚠️ ${dup.motivo}</div>` : ''}
+              ${dup ? `<div style="background:rgba(${dup.nivel==='provavel'?'239,68,68':dup.nivel==='recorrente'?'168,85,247':'245,158,11'},0.1);border-radius:6px;padding:6px 10px;font-size:0.78rem;color:${dup.nivel==='provavel'?'#ef4444':dup.nivel==='recorrente'?'#a855f7':'#f59e0b'};margin-bottom:6px;">⚠️ ${vmEsc(dup.motivo)}</div>` : ''}
 
               ${parc ? `<div style="background:rgba(${parc.serie_ja_existe?'245,158,11':'59,130,246'},0.1);border-radius:6px;padding:6px 10px;font-size:0.78rem;color:${parc.serie_ja_existe?'#f59e0b':'#3b82f6'};margin-bottom:6px;">
                 ${parc.serie_ja_existe
@@ -22029,7 +22052,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
                 <div style="display:flex;align-items:center;gap:6px;">
                   <label style="color:#aaa;font-size:0.75rem;">Tag:</label>
                   <select id="imp-tag-${idx}" style="background:rgba(0,0,0,0.4);border:1px solid rgba(255,255,255,0.1);color:#e0e0e0;padding:4px 8px;border-radius:6px;font-size:0.75rem;">
-                    <option value="">Auto (${tagSug ? tagSug.nome : 'por categoria'})</option>
+                    <option value="">Auto (${vmEsc(tagSug ? tagSug.nome : 'por categoria')})</option>
                     <option value="nenhuma">Sem tag</option>
                     ${tagOptions}
                   </select>
@@ -22245,9 +22268,8 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
   },
 
   escapeHtml(text) {
-    const div = document.createElement('div')
-    div.appendChild(document.createTextNode(text))
-    return div.innerHTML
+    // Antes não escapava aspas: em value="${...}" um " fechava o atributo.
+    return vmEsc(text)
   },
 
   async assistenteEnviar() {
@@ -22317,7 +22339,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
         const sug = document.getElementById('chat-sugestoes')
         if (sug) {
           sug.innerHTML = resp.sugestoes.slice(0, 4).map(s => 
-            `<button onclick="VM.assistenteSend('${s.replace(/'/g, "\\'")}')" style="background:#1a2a1a;border:1px solid #2a3a2a;color:var(--terminal-ink-soft);padding:4px 12px;border-radius:16px;font-size:0.77rem;cursor:pointer;" onmouseover="this.style.borderColor='#2FBF71';this.style.color='#2FBF71'" onmouseout="this.style.borderColor='#2a3a2a';this.style.color='#888'">${s}</button>`
+            `<button onclick="VM.assistenteSend(${vmJs(s)})" style="background:#1a2a1a;border:1px solid #2a3a2a;color:var(--terminal-ink-soft);padding:4px 12px;border-radius:16px;font-size:0.77rem;cursor:pointer;" onmouseover="this.style.borderColor='#2FBF71';this.style.color='#2FBF71'" onmouseout="this.style.borderColor='#2a3a2a';this.style.color='#888'">${vmEsc(s)}</button>`
           ).join('')
         }
       }
@@ -22508,11 +22530,11 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
         const rotula = (i === idxMax || i === ultimoIdx) && s.total > 0
         return `
           <div class="ac-col" data-i="${i}" tabindex="0" role="button"
-               aria-label="${s.label}: ${fmt(s.total)}"
+               aria-label="${vmEsc(s.label)}: ${fmt(s.total)}"
                style="flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:6px;cursor:pointer;outline:none;">
             ${rotula ? `<div style="font-size:0.68rem;color:#e8e8ef;font-weight:700;white-space:nowrap;">${fmt(s.total)}</div>` : ''}
             <div style="width:100%;max-width:24px;height:${h}px;background:${COR_FATURA};border-radius:4px 4px 0 0;transition:filter .15s;"></div>
-            <div style="font-size:0.62rem;color:#8b8b9e;white-space:nowrap;">${s.label}</div>
+            <div style="font-size:0.62rem;color:#8b8b9e;white-space:nowrap;">${vmEsc(s.label)}</div>
           </div>`
       }).join('')
 
@@ -22528,7 +22550,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
       const futMax = Math.max(1, ...(fut.meses || []).map(f => f.total))
       const barrasFuturo = (fut.meses || []).slice(0, 12).map(f => `
         <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px;">
-          <div style="width:56px;font-size:0.72rem;color:#8b8b9e;flex-shrink:0;">${f.label}</div>
+          <div style="width:56px;font-size:0.72rem;color:#8b8b9e;flex-shrink:0;">${vmEsc(f.label)}</div>
           <div style="flex:1;background:#16162a;border-radius:4px;height:18px;overflow:hidden;">
             <div style="width:${Math.max(2, (f.total / futMax) * 100)}%;height:100%;background:${COR_FUTURO};border-radius:0 4px 4px 0;"></div>
           </div>
@@ -22545,7 +22567,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
               style="background:${this._acMeses === m ? '#199e70' : 'transparent'};color:${this._acMeses === m ? '#fff' : '#8b8b9e'};border:1px solid ${this._acMeses === m ? '#199e70' : '#2a2a3e'};border-radius:8px;padding:6px 14px;font-size:0.76rem;cursor:pointer;">${m} meses</button>`).join('')}
           <select onchange="VM._acCartao=this.value;VM._carregarAnaliseCartoes()" class="form-select" style="width:auto;padding:6px 12px;font-size:0.76rem;">
             <option value="">Todos os cartões</option>
-            ${(d.cartoes || []).map(c => `<option value="${c.id}" ${this._acCartao == c.id ? 'selected' : ''}>${c.nome}</option>`).join('')}
+            ${(d.cartoes || []).map(c => `<option value="${c.id}" ${this._acCartao == c.id ? 'selected' : ''}>${vmEsc(c.nome)}</option>`).join('')}
           </select>
         </div>
 
@@ -22570,7 +22592,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
           <div class="stat-card">
             <div style="color:#8b8b9e;font-size:0.78rem;">Maior fatura do período</div>
             <div style="font-size:1.7rem;font-weight:800;color:#e8e8ef;">${res.maior_fatura ? fmt(res.maior_fatura.total) : '—'}</div>
-            <div style="font-size:0.72rem;color:#8b8b9e;">${res.maior_fatura ? res.maior_fatura.label : ''}</div>
+            <div style="font-size:0.72rem;color:#8b8b9e;">${vmEsc(res.maior_fatura ? res.maior_fatura.label : '')}</div>
           </div>
         </div>
 
@@ -22598,7 +22620,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
               </tr></thead>
               <tbody>${serie.map(s => `
                 <tr style="border-top:1px solid #1a1a2e;">
-                  <td style="padding:6px 4px;">${s.label}</td>
+                  <td style="padding:6px 4px;">${vmEsc(s.label)}</td>
                   <td style="padding:6px 4px;text-align:right;font-weight:600;">${fmt(s.total)}</td>
                   <td style="padding:6px 4px;text-align:right;color:${varCor(s)};">${varTexto(s)}</td>
                   <td style="padding:6px 4px;text-align:right;color:#8b8b9e;">${s.lancamentos}</td>
@@ -22615,7 +22637,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
         <div style="background:${SUP};border:1px solid #1f2937;border-radius:16px;padding:20px;margin-bottom:22px;">
           <div style="font-weight:700;margin-bottom:4px;">Parcelas já contratadas nos próximos meses</div>
           <div style="font-size:0.74rem;color:#8b8b9e;margin-bottom:16px;">
-            O que já está vendido, mesmo que você não compre mais nada${fut.pior_mes ? ` · mês mais pesado: <strong style="color:#c9c4f0;">${fut.pior_mes.label}</strong>` : ''}
+            O que já está vendido, mesmo que você não compre mais nada${fut.pior_mes ? ` · mês mais pesado: <strong style="color:#c9c4f0;">${vmEsc(fut.pior_mes.label)}</strong>` : ''}
           </div>
           ${barrasFuturo}
         </div>` : ''}
@@ -22628,7 +22650,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
               return `
               <div style="margin-bottom:10px;">
                 <div style="display:flex;justify-content:space-between;font-size:0.8rem;margin-bottom:3px;">
-                  <span>${c.categoria} <span style="color:#8b8b9e;">(${c.qtd})</span></span>
+                  <span>${vmEsc(c.categoria)} <span style="color:#8b8b9e;">(${c.qtd})</span></span>
                   <strong>${fmt(c.total)}</strong>
                 </div>
                 <div style="background:#16162a;border-radius:4px;height:6px;overflow:hidden;">
@@ -22643,7 +22665,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
             ${(d.recorrentes || []).length ? (d.recorrentes || []).map(r => `
               <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid #1a1a2e;">
                 <div style="min-width:0;">
-                  <div style="font-size:0.84rem;">${r.descricao}</div>
+                  <div style="font-size:0.84rem;">${vmEsc(r.descricao)}</div>
                   <div style="font-size:0.7rem;color:#8b8b9e;">${r.meses} meses · ${fmt(r.custo_anual)}/ano</div>
                 </div>
                 <strong style="font-size:0.84rem;white-space:nowrap;">${fmt(r.valor)}</strong>
@@ -22785,7 +22807,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
             return `
             <div style="margin-bottom:12px;">
               <div style="display:flex;justify-content:space-between;font-size:0.85rem;margin-bottom:4px;">
-                <span>${x.destino} <span style="color:var(--terminal-ink-soft);">(${x.qtd})</span></span>
+                <span>${vmEsc(x.destino)} <span style="color:var(--terminal-ink-soft);">(${x.qtd})</span></span>
                 <strong>${this.formatMoney(x.total)} · ${pct}%</strong>
               </div>
               <div style="background:#1a1a2e;border-radius:6px;height:8px;overflow:hidden;">
@@ -22800,8 +22822,8 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
           ${lista.length ? lista.map(a => `
             <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid #1a1a2e;gap:12px;">
               <div style="min-width:0;">
-                <div style="font-weight:600;">${a.descricao}</div>
-                <div style="color:var(--terminal-ink-soft);font-size:0.76rem;">${this.formatDate ? this.formatDate(a.data) : a.data}${a.subcategoria ? ' · ' + a.subcategoria : ''}</div>
+                <div style="font-weight:600;">${vmEsc(a.descricao)}</div>
+                <div style="color:var(--terminal-ink-soft);font-size:0.76rem;">${this.formatDate ? this.formatDate(a.data) : a.data}${vmEsc(a.subcategoria ? ' · ' + a.subcategoria : '')}</div>
               </div>
               <div style="font-weight:700;color:#818cf8;white-space:nowrap;">${this.formatMoney(a.valor)}</div>
             </div>`).join('') : `
@@ -22888,7 +22910,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
             ${sugestoes.slice(0,5).map(s => `
               <div style="display:flex;align-items:center;gap:12px;padding:9px 13px;background:rgba(255,255,255,0.02);border-radius:9px;border:1px solid rgba(255,255,255,0.04);">
                 <div style="flex:1;min-width:0;">
-                  <div style="font-size:0.83rem;font-weight:600;color:#F8FAFC;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${s.descricao}</div>
+                  <div style="font-size:0.83rem;font-weight:600;color:#F8FAFC;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${vmEsc(s.descricao)}</div>
                   <div style="font-size:0.72rem;color:#64748B;">Vence em ${s.dias_ate_vencimento}d · ${this.formatMoney(s.valor)}${s.cartao_nome ? ` · 💳 ${s.cartao_nome}` : ''}</div>
                 </div>
                 <button onclick="VM._antecipacaoRapida(${JSON.stringify(s).replace(/"/g,'&quot;')})"
@@ -22930,8 +22952,8 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
               <div style="width:36px;height:36px;border-radius:10px;background:${ti.cor}18;border:1px solid ${ti.cor}30;display:flex;align-items:center;justify-content:center;font-size:1.1rem;flex-shrink:0;">${ti.icon}</div>
               <div style="flex:1;min-width:0;">
                 <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:3px;">
-                  <span style="font-size:0.9rem;font-weight:700;color:#F8FAFC;">${a.descricao}</span>
-                  <span style="background:${ti.cor}15;color:${ti.cor};border:1px solid ${ti.cor}25;border-radius:20px;padding:1px 8px;font-size:0.68rem;font-weight:600;">${ti.label}</span>
+                  <span style="font-size:0.9rem;font-weight:700;color:#F8FAFC;">${vmEsc(a.descricao)}</span>
+                  <span style="background:${ti.cor}15;color:${ti.cor};border:1px solid ${ti.cor}25;border-radius:20px;padding:1px 8px;font-size:0.68rem;font-weight:600;">${vmEsc(ti.label)}</span>
                   ${a.cartao_nome ? `<span style="background:rgba(245,158,11,0.1);color:#F59E0B;border:1px solid rgba(245,158,11,0.2);border-radius:20px;padding:1px 8px;font-size:0.68rem;">💳 ${a.cartao_nome}</span>` : ''}
                 </div>
                 <div style="display:flex;gap:10px;flex-wrap:wrap;font-size:0.73rem;color:#64748B;">
@@ -22939,7 +22961,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
                   <span>📅 ${dataAnt}</span>
                   ${dataVenc ? `<span>🏁 Venc. original: ${dataVenc}</span>` : ''}
                   ${(a.economia_juros || 0) > 0 ? `<span style="color:#10B981;font-weight:600;">✨ Desconto: ${this.formatMoney(a.economia_juros)}</span>` : ''}
-                  ${a.observacoes ? `<span style="color:#475569;" title="${a.observacoes}">📝 ${a.observacoes.substring(0,30)}${a.observacoes.length>30?'...':''}</span>` : ''}
+                  ${a.observacoes ? `<span style="color:#475569;" title="${vmEsc(a.observacoes)}">📝 ${vmEsc(a.observacoes.substring(0,30))}${a.observacoes.length>30?'...':''}</span>` : ''}
                 </div>
               </div>
               <div style="display:flex;flex-direction:column;align-items:flex-end;gap:5px;flex-shrink:0;">
@@ -23023,7 +23045,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
     const inp = (id, label, val, type='text', placeholder='', extra='') =>
       `<div>
         <label style="color:#94A3B8;font-size:0.78rem;font-weight:600;display:block;margin-bottom:5px;">${label}</label>
-        <input id="${id}" type="${type}" value="${val ?? ''}" placeholder="${placeholder}"
+        <input id="${id}" type="${type}" value="${vmEsc(val ?? '')}" placeholder="${placeholder}"
           style="width:100%;padding:9px 12px;background:#0f172a;border:1px solid rgba(255,255,255,0.1);border-radius:9px;color:#f1f5f9;font-size:0.85rem;box-sizing:border-box;" ${extra}>
       </div>`
 
@@ -23062,7 +23084,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
           <label style="color:#94A3B8;font-size:0.78rem;font-weight:600;display:block;margin-bottom:5px;">💳 Cartão</label>
           <select id="ant-cartao-id" onchange="VM._antCarregarFatura()" style="width:100%;padding:9px 12px;background:#0f172a;border:1px solid rgba(255,255,255,0.1);border-radius:9px;color:#f1f5f9;font-size:0.85rem;">
             <option value="">— Nenhum —</option>
-            ${cartoes.map(c => `<option value="${c.id}" ${ant?.referencia_id==c.id && ant?.referencia_tipo==='cartao'?'selected':''}>${c.nome} ${c.bandeira ? `(${c.bandeira})` : ''}</option>`).join('')}
+            ${cartoes.map(c => `<option value="${c.id}" ${ant?.referencia_id==c.id && ant?.referencia_tipo==='cartao'?'selected':''}>${vmEsc(c.nome)} ${c.bandeira ? `(${vmEsc(c.bandeira)})` : ''}</option>`).join('')}
           </select>
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px;">
             <div>
@@ -23123,7 +23145,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
         <div style="margin-bottom:20px;">
           <label style="color:#94A3B8;font-size:0.78rem;font-weight:600;display:block;margin-bottom:5px;">Observações <span style="color:#475569;font-weight:400;">opcional</span></label>
           <textarea id="ant-obs" placeholder="Detalhes, motivo da antecipação, número do contrato..." rows="2"
-            style="width:100%;padding:9px 12px;background:#0f172a;border:1px solid rgba(255,255,255,0.1);border-radius:9px;color:#f1f5f9;font-size:0.85rem;box-sizing:border-box;resize:vertical;">${ant?.observacoes || ''}</textarea>
+            style="width:100%;padding:9px 12px;background:#0f172a;border:1px solid rgba(255,255,255,0.1);border-radius:9px;color:#f1f5f9;font-size:0.85rem;box-sizing:border-box;resize:vertical;">${vmEsc(ant?.observacoes || '')}</textarea>
         </div>
 
         <div style="display:flex;gap:10px;">
@@ -23263,7 +23285,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
           <div style="background:rgba(15,23,42,0.85);border:1px solid rgba(255,255,255,0.06);border-radius:16px;overflow:hidden;">
             <div style="padding:16px 20px;display:flex;align-items:flex-start;gap:14px;">
               <div style="flex:1;">
-                <div style="font-size:0.95rem;font-weight:700;color:#F8FAFC;margin-bottom:4px;">${tipoEmoji} ${r.descricao}</div>
+                <div style="font-size:0.95rem;font-weight:700;color:#F8FAFC;margin-bottom:4px;">${tipoEmoji} ${vmEsc(r.descricao)}</div>
                 ${r.pagador ? `<div style="font-size:0.78rem;color:#818CF8;margin-bottom:4px;">👤 ${r.pagador}</div>` : ''}
                 <div style="display:flex;gap:10px;flex-wrap:wrap;font-size:0.75rem;color:#64748B;">
                   <span>💰 Total: ${this.formatMoney(r.valor_total)}</span>
@@ -23277,7 +23299,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
               </div>
               <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex-shrink:0;">
                 <span style="background:${corStatus}18;color:${corStatus};border:1px solid ${corStatus}30;border-radius:20px;padding:3px 10px;font-size:0.72rem;font-weight:700;">${r.status}</span>
-                <button onclick="VM._verParcelasRecebimento(${r.id},'${(r.descricao||'').replace(/'/g,"&#39;")}')"
+                <button onclick="VM._verParcelasRecebimento(${r.id},${vmJs((r.descricao||''))})"
                   style="padding:5px 12px;background:rgba(99,102,241,0.12);color:#818CF8;border:1px solid rgba(99,102,241,0.25);border-radius:8px;cursor:pointer;font-size:0.75rem;">
                   <i class="fas fa-list"></i> Parcelas
                 </button>
@@ -23300,7 +23322,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
     modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.7);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;'
     modal.innerHTML = `<div style="background:#1e293b;border:1px solid rgba(255,255,255,0.1);border-radius:20px;padding:28px;width:100%;max-width:520px;max-height:85vh;overflow-y:auto;">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
-        <h2 style="color:#f1f5f9;font-size:1rem;font-weight:700;margin:0;">📋 ${titulo}</h2>
+        <h2 style="color:#f1f5f9;font-size:1rem;font-weight:700;margin:0;">📋 ${vmEsc(titulo)}</h2>
         <button onclick="document.getElementById('modal-parcelas-rec').remove()" style="background:none;border:none;color:#64748B;font-size:1.4rem;cursor:pointer;">×</button>
       </div>
       <div id="lista-parcelas-rec"><div style="text-align:center;padding:24px;color:#64748B;"><i class="fas fa-spinner fa-spin"></i> Carregando...</div></div>
@@ -23322,15 +23344,15 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
                 <div style="flex:1;min-width:0;">
                   <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                     <span style="font-size:0.88rem;font-weight:700;color:#F8FAFC;">${this.formatMoney(p.valor)}</span>
-                    ${p.status === 'recebida' && p.observacoes ? `<span style="font-size:0.7rem;color:#475569;" title="${p.observacoes}">📝</span>` : ''}
+                    ${p.status === 'recebida' && p.observacoes ? `<span style="font-size:0.7rem;color:#475569;" title="${vmEsc(p.observacoes)}">📝</span>` : ''}
                   </div>
                   <div style="font-size:0.73rem;color:#64748B;margin-top:2px;">
                     ${p.status === 'recebida' && p.data_recebimento
-                      ? `✅ Recebido em ${new Date(p.data_recebimento+'T12:00:00').toLocaleDateString('pt-BR')}${p.observacoes ? ` · ${p.observacoes}` : ''}`
+                      ? `✅ Recebido em ${new Date(p.data_recebimento+'T12:00:00').toLocaleDateString('pt-BR')}${p.observacoes ? ` · ${vmEsc(p.observacoes)}` : ''}`
                       : `📅 Previsto: ${new Date(p.data_prevista+'T12:00:00').toLocaleDateString('pt-BR')}${atrasada?' ⚠️ Atrasada':''}`}
                   </div>
                 </div>
-                ${p.status === 'pendente' ? `<button onclick="VM._marcarParcelaRecebida(${p.id},${id},'${titulo.replace(/'/g,'&#39;')}',${p.valor})"
+                ${p.status === 'pendente' ? `<button onclick="VM._marcarParcelaRecebida(${p.id},${id},${vmJs(titulo)},${p.valor})"
                   style="padding:5px 12px;background:rgba(16,185,129,0.15);color:#10B981;border:1px solid rgba(16,185,129,0.3);border-radius:8px;cursor:pointer;font-size:0.75rem;flex-shrink:0;white-space:nowrap;">
                   <i class="fas fa-check"></i> Receber
                 </button>` : `<span style="background:${cor}18;color:${cor};border:1px solid ${cor}30;border-radius:20px;padding:3px 10px;font-size:0.7rem;font-weight:700;white-space:nowrap;">${p.status === 'recebida' ? '✅ Recebida' : p.status}</span>`}
@@ -23357,7 +23379,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
         </div>
 
         <div style="background:rgba(99,102,241,0.07);border:1px solid rgba(99,102,241,0.18);border-radius:10px;padding:12px;margin-bottom:16px;">
-          <div style="font-size:0.75rem;color:#A5B4FC;margin-bottom:4px;">📋 ${titulo}</div>
+          <div style="font-size:0.75rem;color:#A5B4FC;margin-bottom:4px;">📋 ${vmEsc(titulo)}</div>
           <div style="font-size:0.8rem;color:#64748B;">Valor previsto: <strong style="color:#F8FAFC;">${this.formatMoney(vlrPrev)}</strong></div>
           <div style="font-size:0.73rem;color:#475569;margin-top:4px;">Se houve reajuste (INCC, IGP-M etc.), informe o valor real recebido abaixo.</div>
         </div>
@@ -23394,7 +23416,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
 
         <div style="display:flex;gap:10px;">
           <button onclick="document.getElementById('${modalId}').remove()" style="flex:1;padding:11px;background:rgba(255,255,255,0.04);color:#94A3B8;border:1px solid rgba(255,255,255,0.08);border-radius:10px;cursor:pointer;">Cancelar</button>
-          <button id="btn-conf-rec-${parcelaId}" onclick="VM._confirmarParcelaRecebida(${parcelaId},${recId},'${titulo.replace(/'/g,"&#39;")}','${modalId}')"
+          <button id="btn-conf-rec-${parcelaId}" onclick="VM._confirmarParcelaRecebida(${parcelaId},${recId},${vmJs(titulo)},'${modalId}')"
             style="flex:2;padding:11px;background:#10B981;color:#fff;border:none;border-radius:10px;cursor:pointer;font-weight:600;">✅ Confirmar Recebimento</button>
         </div>
       </div>`
@@ -23631,7 +23653,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
               <div style="font-size:0.76rem;color:#64748B;">
                 Com: <strong style="color:#a78bfa;">${this.escapeHtml(item.partner_name)}</strong>
                 ${item.partner_email ? `<span style="color:var(--terminal-ink-soft);"> · ${this.escapeHtml(item.partner_email)}</span>` : ''}
-                · ${dataFmt} · ${item.categoria || '—'}
+                · ${dataFmt} · ${vmEsc(item.categoria || '—')}
               </div>
             </div>
             <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex-shrink:0;">
@@ -23644,7 +23666,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
               ${isPending
                 ? `<button onclick="VM._dcAtualizarStatus(${item.id},'settled')" style="background:rgba(47,191,113,0.12);border:1px solid rgba(47,191,113,0.3);color:#2FBF71;border-radius:8px;padding:6px 12px;cursor:pointer;font-size:0.75rem;font-weight:600;white-space:nowrap;">✅ Quitar</button>`
                 : `<button onclick="VM._dcAtualizarStatus(${item.id},'pending')" style="background:rgba(255,196,0,0.1);border:1px solid rgba(255,196,0,0.25);color:#ffc400;border-radius:8px;padding:6px 12px;cursor:pointer;font-size:0.75rem;font-weight:600;white-space:nowrap;">↩ Reabrir</button>`}
-              <button onclick="VM._dcExcluir(${item.id},'${this.escapeHtml(item.descricao||'').replace(/'/g,"\\'")}',${item.expense_id})" style="background:rgba(255,107,107,0.1);border:1px solid rgba(255,107,107,0.2);color:#ff6b6b;border-radius:8px;padding:6px 12px;cursor:pointer;font-size:0.75rem;font-weight:600;">🗑 Remover</button>
+              <button onclick="VM._dcExcluir(${item.id},${vmJs(item.descricao||'')},${item.expense_id})" style="background:rgba(255,107,107,0.1);border:1px solid rgba(255,107,107,0.2);color:#ff6b6b;border-radius:8px;padding:6px 12px;cursor:pointer;font-size:0.75rem;font-weight:600;">🗑 Remover</button>
             </div>
           </div>`
       }).join('')
@@ -23686,7 +23708,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
 
   async _dcExcluir(id, descricao, expenseId) {
     const ok = await this.vmConfirm(
-      `Remover a divisão de "${descricao}"? A despesa original não será excluída.`,
+      `Remover a divisão de "${vmEsc(descricao)}"? A despesa original não será excluída.`,
       { titulo: 'Remover Compartilhamento', textoBotao: 'Remover', corBotao: '#ff6b6b', icone: '🗑️' }
     )
     if (!ok) return
@@ -23876,7 +23898,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
               return `
                 <div style="background:${bg};border:1px solid ${a.nivel==='critico'?'rgba(255,107,107,0.2)':'rgba(255,196,0,0.15)'};border-radius:10px;padding:10px 12px;cursor:pointer;" onclick="VM.navigate('despesas')">
                   <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;">
-                    <span style="font-size:0.8rem;font-weight:700;color:${cor};">${icon} ${a.categoria}</span>
+                    <span style="font-size:0.8rem;font-weight:700;color:${cor};">${icon} ${vmEsc(a.categoria)}</span>
                     <span style="font-size:0.85rem;font-weight:800;color:${cor};">+${a.variacao_pct}%</span>
                   </div>
                   <div style="font-size:0.7rem;color:#64748B;">

@@ -15,9 +15,11 @@ import path from 'node:path'
 import app from './index'
 import { criarBanco } from './lib/d1-compat'
 import { aplicarMigrations } from './lib/migrar'
+import { cabecalhosSeguranca } from './lib/protecao'
 
 const { DATABASE_URL, PORT, ADMIN_PASSWORD, ASAAS_API_KEY, ASAAS_WEBHOOK_TOKEN,
-        OPENAI_API_KEY, OPENAI_BASE_URL } = process.env
+        OPENAI_API_KEY, OPENAI_BASE_URL, OPENAI_MODEL, IA_COTA_DIARIA,
+        RESEND_API_KEY, EMAIL_REMETENTE, APP_URL, CORS_ORIGENS } = process.env
 
 if (!DATABASE_URL) {
   console.error('✗ DATABASE_URL não definida. Configure a connection string do Neon.')
@@ -37,6 +39,14 @@ const bindings = {
   ASAAS_WEBHOOK_TOKEN,
   OPENAI_API_KEY,
   OPENAI_BASE_URL,
+  OPENAI_MODEL,
+  IA_COTA_DIARIA,
+  // Sem estas duas o app nunca enviou e-mail no Render: o código de
+  // verificação ia só para o log. Agora chegam até as rotas.
+  RESEND_API_KEY,
+  EMAIL_REMETENTE,
+  APP_URL,
+  CORS_ORIGENS,
 }
 
 const root = new Hono()
@@ -46,6 +56,13 @@ const root = new Hono()
 // em vez de ~282 KB — no 4G brasileiro é a diferença entre segundos e
 // milissegundos, e é de longe o maior custo do carregamento.
 root.use('*', compress())
+
+// Cabeçalhos de segurança em tudo, estáticos inclusive.
+root.use('*', async (c, next) => {
+  await next()
+  const https = (c.req.header('X-Forwarded-Proto') || '').split(',')[0].trim() === 'https'
+  cabecalhosSeguranca(c, https)
+})
 
 // ETag deixa a revalidação custar 304 sem corpo em vez de baixar tudo de novo.
 root.use('/static/*', etag())

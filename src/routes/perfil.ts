@@ -2,7 +2,7 @@ import { Hono } from 'hono'
 import { requireAuth } from './auth'
 
 type Bindings = { DB: D1Database }
-type Variables = { user: { id: number; nome: string; email: string; plano: string } }
+type Variables = { user: { id: number; nome: string; email: string; plano: string }; token: string }
 
 const perfil = new Hono<{ Bindings: Bindings; Variables: Variables }>()
 
@@ -108,11 +108,11 @@ perfil.patch('/senha', requireAuth, async (c) => {
   if (!senha_atual || !nova_senha) {
     return c.json({ error: 'Informe a senha atual e a nova senha' }, 400)
   }
-  if (nova_senha.length < 6) {
-    return c.json({ error: 'Nova senha deve ter pelo menos 6 caracteres' }, 400)
+  const { hashPassword, verifyPassword, SENHA_MINIMA } = await import('../lib/auth')
+  if (String(nova_senha).length < SENHA_MINIMA) {
+    return c.json({ error: `Nova senha deve ter pelo menos ${SENHA_MINIMA} caracteres` }, 400)
   }
 
-  const { hashPassword, verifyPassword } = await import('../lib/auth')
   const userData = await c.env.DB.prepare('SELECT senha FROM users WHERE id = ?').bind(user.id).first() as any
   const valid = await verifyPassword(senha_atual, userData.senha)
   if (!valid) {
@@ -122,8 +122,7 @@ perfil.patch('/senha', requireAuth, async (c) => {
   const novoHash = await hashPassword(nova_senha)
   await c.env.DB.prepare('UPDATE users SET senha = ? WHERE id = ?').bind(novoHash, user.id).run()
   // Invalidar todas as sessões exceto a atual
-  const token = c.req.header('Authorization')?.replace('Bearer ', '') || ''
-  await c.env.DB.prepare('DELETE FROM sessions WHERE user_id = ? AND token != ?').bind(user.id, token).run()
+  await c.env.DB.prepare('DELETE FROM sessions WHERE user_id = ? AND token != ?').bind(user.id, c.get('token')).run()
 
   return c.json({ success: true, message: 'Senha alterada com sucesso!' })
 })

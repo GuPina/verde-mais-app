@@ -1,5 +1,5 @@
 import { Hono } from 'hono'
-import { hashPassword, verifyPassword, generateToken, getTokenExpiry } from '../lib/auth'
+import { hashPassword, verifyPassword, precisaRehash, criarSessao, hashToken, cookieSessao, cookieSair, SENHA_MINIMA } from '../lib/auth'
 import { verificarConquistasParaUsuario } from './conquistas'
 import { enviarOTP } from '../lib/email'
 import { comparaSegura, ipDoCliente } from '../lib/seguranca'
@@ -61,34 +61,61 @@ function getOTPExpiry(): string {
 }
 
 export function getCookieToken(cookieHeader: string): string | null {
-  const match = cookieHeader.match(/vm_token=([^;]+)/)
+  const match = cookieHeader.match(/(?:^|;\s*)vm_token=([^;]+)/)
   return match ? match[1] : null
 }
 
+const METODOS_SEGUROS = new Set(['GET', 'HEAD', 'OPTIONS'])
+
 // ─── Middleware de autenticação ───────────────────────────────────────────────
+// Aceita o cookie HttpOnly (navegador) ou o cabeçalho Authorization (scripts,
+// testes, o agendador). Quem ainda tem o token antigo no localStorage manda o
+// cabeçalho uma vez e já recebe o cookie de volta.
 export async function requireAuth(c: any, next: any) {
-  const token = c.req.header('Authorization')?.replace('Bearer ', '') || 
-                getCookieToken(c.req.header('Cookie') || '')
-  
+  const doCabecalho = c.req.header('Authorization')?.replace(/^Bearer\s+/i, '') || ''
+  const doCookie = getCookieToken(c.req.header('Cookie') || '')
+  const token = doCabecalho || doCookie
+
   if (!token) {
     return c.json({ error: 'Não autorizado' }, 401)
   }
 
+  // Cookie vai junto em qualquer requisição ao domínio. Para escrita autenticada
+  // só por cookie, a origem tem de ser o próprio app (defesa contra CSRF além
+  // do SameSite=Lax).
+  if (!doCabecalho && !METODOS_SEGUROS.has(c.req.method)) {
+    const origem = c.req.header('Origin')
+    if (origem && origem !== new URL(c.req.url).origin && !mesmaOrigemAtrasDeProxy(c, origem)) {
+      return c.json({ error: 'Origem não permitida' }, 403)
+    }
+  }
+
   try {
+    const tokenHash = await hashToken(token)
     const session = await c.env.DB.prepare(
       'SELECT s.*, u.id as uid, u.nome, u.email, u.plano, u.perfil_investidor FROM sessions s JOIN users u ON s.user_id = u.id WHERE s.token = ? AND s.expires_at > datetime("now")'
-    ).bind(token).first()
+    ).bind(tokenHash).first()
 
     if (!session) {
+      if (doCookie && !doCabecalho) c.header('Set-Cookie', cookieSair(c))
       return c.json({ error: 'Sessão expirada' }, 401)
     }
 
     c.set('user', { id: session.uid, nome: session.nome, email: session.email, plano: session.plano, perfil_investidor: session.perfil_investidor })
-    c.set('token', token)
+    c.set('token', tokenHash)
+    if (doCabecalho && !doCookie && c.req.header('X-VM-Cliente') === 'web') c.header('Set-Cookie', cookieSessao(c, token))
     await next()
   } catch (e) {
     return c.json({ error: 'Token inválido' }, 401)
   }
+}
+
+/** Atrás do proxy do Render a URL interna pode ser http://; compara pelo host. */
+function mesmaOrigemAtrasDeProxy(c: any, origem: string): boolean {
+  try {
+    const host = c.req.header('X-Forwarded-Host') || c.req.header('Host')
+    return !!host && new URL(origem).host === host
+  } catch { return false }
 }
 
 
@@ -184,8 +211,8 @@ auth.post('/register', async (c) => {
     if (isBlockedEmail(email)) {
       return c.json({ error: 'E-mails temporários não são permitidos' }, 400)
     }
-    if (senha.length < 8) {
-      return c.json({ error: 'Senha deve ter pelo menos 8 caracteres' }, 400)
+    if (String(senha).length < SENHA_MINIMA) {
+      return c.json({ error: `Senha deve ter pelo menos ${SENHA_MINIMA} caracteres` }, 400)
     }
 
     // Cadastro é aberto por design, mas sem teto uma única origem cria contas em
@@ -228,11 +255,8 @@ auth.post('/register', async (c) => {
     ).bind(userId, email.toLowerCase(), otp, expiresAt).run()
 
     // Criar sessão temporária (usuário pode navegar mas não confirmado)
-    const token = generateToken()
-    const tokenExpiry = getTokenExpiry()
-    await c.env.DB.prepare(
-      'INSERT INTO sessions (user_id, token, expires_at) VALUES (?, ?, ?)'
-    ).bind(userId, token, tokenExpiry).run()
+    const token = await criarSessao(c.env.DB, Number(userId))
+    c.header('Set-Cookie', cookieSessao(c, token))
 
     // O código vai por e-mail e NUNCA na resposta. Se o envio falhar, a conta
     // continua criada — o usuário pede reenvio — mas o motivo fica no log.
@@ -369,7 +393,7 @@ auth.post('/login', async (c) => {
 
     const user = await c.env.DB.prepare(
       'SELECT * FROM users WHERE email = ?'
-    ).bind(email).first() as any
+    ).bind(String(email).trim().toLowerCase()).first() as any
 
     // Mesma mensagem e mesmo custo para usuário inexistente e senha errada:
     // respostas diferentes revelariam quais e-mails têm conta.
@@ -388,13 +412,15 @@ auth.post('/login', async (c) => {
 
     await limparFalhas(c.env.DB, chaveOrigem)
 
+    // Hash antigo (100 mil iterações): regrava no padrão atual agora que temos a senha.
+    if (precisaRehash(user.senha)) {
+      await c.env.DB.prepare('UPDATE users SET senha = ? WHERE id = ?').bind(await hashPassword(senha), user.id).run()
+    }
+
     await c.env.DB.prepare('UPDATE users SET ultimo_acesso = datetime("now") WHERE id = ?').bind(user.id).run()
 
-    const token = generateToken()
-    const expiresAt = getTokenExpiry()
-    await c.env.DB.prepare(
-      'INSERT INTO sessions (user_id, token, expires_at) VALUES (?, ?, ?)'
-    ).bind(user.id, token, expiresAt).run()
+    const token = await criarSessao(c.env.DB, user.id)
+    c.header('Set-Cookie', cookieSessao(c, token))
 
     // Verifica e desbloqueia conquistas retroativamente (sem bloquear a resposta)
     // Roda de forma assíncrona via waitUntil quando disponível, ou em background
@@ -418,6 +444,7 @@ auth.post('/login', async (c) => {
 auth.post('/logout', requireAuth, async (c) => {
   const token = c.get('token')
   await c.env.DB.prepare('DELETE FROM sessions WHERE token = ?').bind(token).run()
+  c.header('Set-Cookie', cookieSair(c))
   return c.json({ success: true, message: 'Logout realizado' })
 })
 

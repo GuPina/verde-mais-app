@@ -89,7 +89,7 @@
           </div>
           <div class="mr-card__menu">
             <button class="td-icon-btn" title="Editar" onclick="VMTerminalReservasEsp.editar(${Number(r.id)})"><i class="fas fa-pen"></i></button>
-            <button class="td-icon-btn" title="Excluir" onclick="VMTerminalReservasEsp.excluir(${Number(r.id)}, '${esc(r.name).replace(/'/g, '')}')"><i class="fas fa-trash"></i></button>
+            <button class="td-icon-btn" title="Excluir" onclick="VMTerminalReservasEsp.excluir(${Number(r.id)}, ${vmJs(r.name)})"><i class="fas fa-trash"></i></button>
           </div>
         </div>
         <div class="mr-card__vals">
@@ -104,9 +104,9 @@
         </div>
         ${ritmo ? `<div class="mr-card__ritmo">${ritmo}</div>` : ''}
         <div class="mr-card__actions">
-          <button class="td-button td-button--sm td-button--primary" onclick="VMTerminalReservasEsp.depositar(${Number(r.id)}, '${esc(r.name).replace(/'/g, '')}')"><i class="fas fa-plus"></i> Depositar</button>
-          <button class="td-button td-button--sm" ${Number(r.current_amount) > 0 ? '' : 'disabled'} onclick="VMTerminalReservasEsp.sacar(${Number(r.id)}, ${Number(r.current_amount)}, '${esc(r.name).replace(/'/g, '')}')"><i class="fas fa-arrow-down"></i> Sacar</button>
-          <button class="td-button td-button--sm" onclick="VMTerminalReservasEsp.extrato(${Number(r.id)}, '${esc(r.name).replace(/'/g, '')}')"><i class="fas fa-receipt"></i> Extrato</button>
+          <button class="td-button td-button--sm td-button--primary" onclick="VMTerminalReservasEsp.depositar(${Number(r.id)}, ${vmJs(r.name)})"><i class="fas fa-plus"></i> Depositar</button>
+          <button class="td-button td-button--sm" ${Number(r.current_amount) > 0 ? '' : 'disabled'} onclick="VMTerminalReservasEsp.sacar(${Number(r.id)}, ${Number(r.current_amount)}, ${vmJs(r.name)})"><i class="fas fa-arrow-down"></i> Sacar</button>
+          <button class="td-button td-button--sm" onclick="VMTerminalReservasEsp.extrato(${Number(r.id)}, ${vmJs(r.name)})"><i class="fas fa-receipt"></i> Extrato</button>
         </div>
       </article>`
     },
@@ -245,7 +245,7 @@
     },
     async excluir(id, nome) {
       const vm = this._vm
-      if (!await (window.VM).vmConfirm(`Excluir a reserva "${nome}"? O saldo vinculado a metas será devolvido.`)) return
+      if (!await (window.VM).vmConfirm(`Excluir a reserva "${vmEsc(nome)}"? O saldo vinculado a metas será devolvido.`)) return
       const r = await vm.api('DELETE', `reservas-esp/${id}`).catch(e => ({ error: e.response?.data?.error }))
       if (r?.success) { vm.toast('Reserva removida.', 'success'); this.reload() }
       else vm.toast(r?.error || 'Erro ao excluir.', 'error')

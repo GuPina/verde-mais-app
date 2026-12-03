@@ -130,7 +130,7 @@
       this._escolhas[x.id] = atual
       return `<div class="og-escolhas">
         ${x.opcoes.map(o => `<button type="button" class="og-esc${o.valor === atual ? ' is-on' : ''}"
-            onclick="VMTerminalOrganizador.escolher('${esc(x.id)}', this)" data-valor="${esc(o.valor)}">
+            onclick="VMTerminalOrganizador.escolher(${vmJs(x.id)}, this)" data-valor="${esc(o.valor)}">
           ${esc(o.valor)}
           ${o.lancamentos ? `<span>${o.lancamentos}</span>` : ''}
           ${o.nota ? `<span>${esc(o.nota)}</span>` : ''}
@@ -218,7 +218,7 @@
       } else {
         if (!corpo.escolha) return vm.toast('Escolha uma opção primeiro.', 'error')
         pergunta = x.tipo === 'parecidas'
-          ? `Tratar "${x.titulo}" como uma coisa só, com o nome <strong>${esc(corpo.escolha)}</strong>?`
+          ? `Tratar "${esc(x.titulo)}" como uma coisa só, com o nome <strong>${esc(corpo.escolha)}</strong>?`
           : `Mover ${x.lancamentos} ${x.lancamentos === 1 ? 'lançamento' : 'lançamentos'} para ` +
             `<strong>${esc(corpo.escolha)}</strong>?`
       }

@@ -92,7 +92,7 @@
             email: document.getElementById('login-email').value.trim(),
             senha: password.value
           })
-          localStorage.setItem('vm_token', response.data.token)
+          localStorage.setItem('vm_token', 'cookie')
           localStorage.setItem('vm_user', JSON.stringify(response.data.user))
           localStorage.setItem('vm_login_at', Date.now().toString())
           window.location.href = '/app'
@@ -255,7 +255,7 @@
             email: email.value.trim(),
             senha: password.value
           })
-          localStorage.setItem('vm_token', response.data.token)
+          localStorage.setItem('vm_token', 'cookie')
           localStorage.setItem('vm_user', JSON.stringify(response.data.user))
           localStorage.setItem('vm_pending_email', email.value.trim())
           window.location.href = '/verificar-email'

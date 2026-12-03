@@ -30,6 +30,8 @@
     "axios": "^1.6.0",
     "chart.js": "^4.4.3",
     "esbuild": "^0.24.2",
+    "jspdf": "^2.5.1",
+    "pdfjs-dist": "^3.11.174",
     "tailwindcss": "^3.4.17",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2",

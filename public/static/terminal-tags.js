@@ -46,7 +46,7 @@
         </div>
         <div class="tg-card__act">
           <button class="td-icon-btn" title="Editar" onclick="VMTerminalTags.editar(${Number(t.id)})"><i class="fas fa-pen"></i></button>
-          <button class="td-icon-btn" title="Excluir" onclick="VMTerminalTags.excluir(${Number(t.id)}, '${esc(t.nome).replace(/'/g, '')}')"><i class="fas fa-trash"></i></button>
+          <button class="td-icon-btn" title="Excluir" onclick="VMTerminalTags.excluir(${Number(t.id)}, ${vmJs(t.nome)})"><i class="fas fa-trash"></i></button>
         </div>
       </article>`
     },
@@ -105,7 +105,7 @@
     },
     async excluir(id, nome) {
       const vm = this._vm
-      if (!await (window.VM).vmConfirm(`Excluir a tag "${nome}"? Ela sai de todos os lançamentos marcados.`)) return
+      if (!await (window.VM).vmConfirm(`Excluir a tag "${vmEsc(nome)}"? Ela sai de todos os lançamentos marcados.`)) return
       const r = await vm.api('DELETE', `tags/${id}`).catch(e => ({ error: e.response?.data?.error }))
       if (r && (r.success || r.message)) { vm.toast('Tag removida.', 'success'); this.reload() }
       else vm.toast(r?.error || 'Erro ao excluir.', 'error')

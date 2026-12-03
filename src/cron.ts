@@ -11,6 +11,7 @@
  * endpoints em processo (sem rede), garantindo que a lógica executada é
  * exatamente a mesma da aplicação.
  */
+import { hashToken } from './lib/auth'
 import app from './index'
 import { criarBanco } from './lib/d1-compat'
 
@@ -35,8 +36,9 @@ function tokenAleatorio(): string {
 async function comoUsuario(userId: number, caminho: string, corpo?: unknown) {
   const token = tokenAleatorio()
   const expira = new Date(Date.now() + 5 * 60_000).toISOString().replace('T', ' ').split('.')[0]
+  const tokenHash = await hashToken(token)
   await DB.prepare('INSERT INTO sessions (user_id, token, expires_at) VALUES (?, ?, ?)')
-    .bind(userId, token, expira).run()
+    .bind(userId, tokenHash, expira).run()
   try {
     const req = new Request(`http://cron.local${caminho}`, {
       method: 'POST',
@@ -46,7 +48,7 @@ async function comoUsuario(userId: number, caminho: string, corpo?: unknown) {
     const res = await app.fetch(req, bindings)
     return { status: res.status, corpo: await res.json().catch(() => null) }
   } finally {
-    await DB.prepare('DELETE FROM sessions WHERE token = ?').bind(token).run()
+    await DB.prepare('DELETE FROM sessions WHERE token = ?').bind(tokenHash).run()
   }
 }
 

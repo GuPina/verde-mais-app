@@ -155,9 +155,9 @@
               ? `<i class="fas fa-seedling"></i> Guarde ${money(mensal)}/mês para bater o prazo`
               : `<i class="fas fa-check"></i> No ritmo certo`}</p>` : `<p class="tm-card__hint tm-card__hint--done"><i class="fas fa-trophy"></i> Objetivo alcançado</p>`}
         <div class="tm-card__actions">
-          ${!concluida ? `<button class="td-button td-button--primary" onclick="VM.modalDeposito(${m.id}, '${nomeAttr}')"><i class="fas fa-plus"></i> Depositar</button>` : ''}
+          ${!concluida ? `<button class="td-button td-button--primary" onclick="VM.modalDeposito(${m.id}, ${vmJs(m.nome)})"><i class="fas fa-plus"></i> Depositar</button>` : ''}
           <button class="td-button" onclick="VM.modalMeta(${m.id})"><i class="fas fa-pen"></i></button>
-          <button class="td-button" onclick="VM.modalHistoricoMeta(${m.id}, '${nomeAttr}')"><i class="fas fa-clock-rotate-left"></i></button>
+          <button class="td-button" onclick="VM.modalHistoricoMeta(${m.id}, ${vmJs(m.nome)})"><i class="fas fa-clock-rotate-left"></i></button>
         </div>
       </article>`
     },
@@ -179,7 +179,7 @@
             </div>
             <div class="tm-card__values"><strong>${money(m.valor_atual)}</strong><small>de ${money(m.valor_objetivo)}</small><span class="tm-pct">${pct}%</span></div>
             <div class="tm-bar"><span style="width:${pct}%;background:${concluida ? 'var(--terminal-primary)' : cor}"></span></div>
-            ${!concluida ? `<div class="tm-card__actions"><button class="td-button td-button--primary" onclick="VM.modalDeposito(${m.id}, '${esc(m.nome)}')"><i class="fas fa-plus"></i> Depositar</button><button class="td-button" onclick="VM.modalHistoricoMeta(${m.id}, '${esc(m.nome)}')"><i class="fas fa-clock-rotate-left"></i> Histórico</button></div>` : ''}
+            ${!concluida ? `<div class="tm-card__actions"><button class="td-button td-button--primary" onclick="VM.modalDeposito(${m.id}, ${vmJs(m.nome)})"><i class="fas fa-plus"></i> Depositar</button><button class="td-button" onclick="VM.modalHistoricoMeta(${m.id}, ${vmJs(m.nome)})"><i class="fas fa-clock-rotate-left"></i> Histórico</button></div>` : ''}
           </div>
         </div>`
       }).join('')}</div>`

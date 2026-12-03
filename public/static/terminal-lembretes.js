@@ -88,9 +88,9 @@
         <div class="tr-card__val">${Number(l.valor_estimado) > 0 ? money(l.valor_estimado) : '<em>sem valor</em>'}</div>
         <div class="tr-card__actions">
           ${!pago && l.ativo ? `<button class="td-button td-button--primary" onclick="VMTerminalLembretes.pagar(${Number(l.id)})"><i class="fas fa-check"></i> Registrar</button>` : ''}
-          ${!pago && l.ativo ? `<button class="td-button" title="Adiar" onclick="VMTerminalLembretes.adiar(${Number(l.id)}, '${esc(l.titulo)}')"><i class="fas fa-clock"></i></button>` : ''}
+          ${!pago && l.ativo ? `<button class="td-button" title="Adiar" onclick="VMTerminalLembretes.adiar(${Number(l.id)}, ${vmJs(l.titulo)})"><i class="fas fa-clock"></i></button>` : ''}
           <button class="td-button" title="Editar" onclick='VMTerminalLembretes.editar(${j})'><i class="fas fa-pen"></i></button>
-          <button class="td-button" title="Excluir" onclick="VMTerminalLembretes.deletar(${Number(l.id)}, '${esc(l.titulo)}')"><i class="fas fa-trash"></i></button>
+          <button class="td-button" title="Excluir" onclick="VMTerminalLembretes.deletar(${Number(l.id)}, ${vmJs(l.titulo)})"><i class="fas fa-trash"></i></button>
         </div>
       </article>`
     },

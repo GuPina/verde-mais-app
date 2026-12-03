@@ -12,7 +12,7 @@
   const panels = (vm) => ({
     1: {
       eyebrow: 'Vamos começar pelo presente',
-      title: `Como está sua rotina, ${vm.user?.nome?.split(' ')[0] || 'por aí'}?`,
+      title: `Como está sua rotina, ${vmEsc(vm.user?.nome?.split(' ')[0] || 'por aí')}?`,
       description: 'Sua situação profissional ajuda a calibrar alertas e recomendações, sem definir ou limitar suas escolhas.',
       body: `<fieldset class="to-fieldset"><legend>Qual é sua situação de emprego atual?</legend><div class="to-options to-options--grid" id="emprego-options">
         ${option('emprego-options', 'empregado_clt', 'CLT / empregado', 'fa-id-badge')}

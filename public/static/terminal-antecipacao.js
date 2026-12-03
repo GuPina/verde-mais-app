@@ -87,8 +87,8 @@
         <span class="an-badge an-badge--${cls}">${lbl}</span>
         <div class="an-card__actions">
           ${st === 'pendente' ? `<button class="td-button td-button--sm td-button--primary" onclick="VMTerminalAntecipacao.confirmar(${Number(a.id)})"><i class="fas fa-check"></i> Confirmar</button>` : ''}
-          ${st === 'antecipada' ? `<button class="td-button td-button--sm" onclick="VMTerminalAntecipacao.cancelar(${Number(a.id)}, '${esc(a.descricao).replace(/'/g, '')}')"><i class="fas fa-rotate-left"></i> Reverter</button>` : ''}
-          <button class="td-button td-button--sm" onclick="VMTerminalAntecipacao.excluir(${Number(a.id)}, '${esc(a.descricao).replace(/'/g, '')}')"><i class="fas fa-trash"></i></button>
+          ${st === 'antecipada' ? `<button class="td-button td-button--sm" onclick="VMTerminalAntecipacao.cancelar(${Number(a.id)}, ${vmJs(a.descricao)})"><i class="fas fa-rotate-left"></i> Reverter</button>` : ''}
+          <button class="td-button td-button--sm" onclick="VMTerminalAntecipacao.excluir(${Number(a.id)}, ${vmJs(a.descricao)})"><i class="fas fa-trash"></i></button>
         </div>
       </article>`
     },
@@ -174,14 +174,14 @@
     },
     async cancelar(id, nome) {
       const vm = this._vm
-      if (!await (window.VM).vmConfirm(`Reverter a antecipação "${nome}"? A conta original volta ao mês de origem e o lançamento antecipado é removido.`)) return
+      if (!await (window.VM).vmConfirm(`Reverter a antecipação "${vmEsc(nome)}"? A conta original volta ao mês de origem e o lançamento antecipado é removido.`)) return
       const r = await vm.api('PATCH', `antecipacao/${id}/status`, { status: 'cancelada' }).catch(e => ({ error: e.response?.data?.error }))
       if (r?.success) { vm.toast('Antecipação revertida.', 'success'); this.reload() }
       else vm.toast(r?.error || 'Erro ao reverter.', 'error')
     },
     async excluir(id, nome) {
       const vm = this._vm
-      if (!await (window.VM).vmConfirm(`Excluir a antecipação "${nome}"? Se estava confirmada, os efeitos são revertidos.`)) return
+      if (!await (window.VM).vmConfirm(`Excluir a antecipação "${vmEsc(nome)}"? Se estava confirmada, os efeitos são revertidos.`)) return
       const r = await vm.api('DELETE', `antecipacao/${id}`).catch(e => ({ error: e.response?.data?.error }))
       if (r?.success) { vm.toast('Antecipação removida.', 'success'); this.reload() }
       else vm.toast(r?.error || 'Erro ao excluir.', 'error')

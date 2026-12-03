@@ -165,12 +165,12 @@
           </div>
           <div class="cq-nivel__side">
             <span class="td-eyebrow">Seu nível</span>
-            <h2>${atual.nome}</h2>
+            <h2>${esc(atual.nome)}</h2>
             <p>${pontos} pontos acumulados</p>
             ${prox
               ? `<div class="cq-nivel__prox">
                    <div class="ds-bar"><span style="width:${pctNivel}%;background:var(--terminal-accent)"></span></div>
-                   <small>Faltam <b>${alvo - pontos} pontos</b> para <b>${prox.nome}</b></small>
+                   <small>Faltam <b>${alvo - pontos} pontos</b> para <b>${esc(prox.nome)}</b></small>
                  </div>`
               : '<div class="cq-nivel__prox"><small>Nível máximo alcançado. Não sobrou conquista nenhuma na sua frente.</small></div>'}
           </div>
@@ -236,7 +236,7 @@
           ${linhas.map(l => {
             const pct = Math.round((l.ok / l.total) * 100)
             const cls = pct >= 70 ? '' : pct >= 30 ? 'is-warn' : 'is-neg'
-            return `<button class="cq-cat" onclick="VMTerminalConquistas.setCat('${esc(l.rot)}')" title="Ver só ${esc(l.rot)}">
+            return `<button class="cq-cat" onclick="VMTerminalConquistas.setCat(${vmJs(l.rot)})" title="Ver só ${esc(l.rot)}">
               <span class="cq-cat__top"><i class="fas ${l.ico}"></i> ${esc(l.rot)}<em>${l.ok}/${l.total}</em></span>
               <div class="ds-bar"><span class="${cls}" style="width:${pct}%"></span></div>
             </button>`

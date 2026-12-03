@@ -1,6 +1,8 @@
 import { ativo } from './lib/ativos'
 import { Hono } from 'hono'
 import { cors } from 'hono/cors'
+import { bodyLimit } from 'hono/body-limit'
+import { limiteGeral } from './lib/protecao'
 import authRoutes from './routes/auth'
 import receitasRoutes from './routes/receitas'
 import despesasRoutes from './routes/despesas'
@@ -86,12 +88,25 @@ app.onError((err, c) => {
   }, 500)
 })
 
-// CORS
+// CORS: o app e a API estão no mesmo domínio, então nenhuma origem externa
+// precisa ler as respostas. Antes era `origin: '*'`. Se um dia existir um
+// cliente em outro domínio, ele entra em CORS_ORIGENS (separado por vírgula).
 app.use('/api/*', cors({
-  origin: '*',
+  origin: (origem, c) => {
+    const lista = String((c.env as any)?.CORS_ORIGENS || '').split(',').map(s => s.trim()).filter(Boolean)
+    return lista.includes(origem) ? origem : null
+  },
   allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowHeaders: ['Content-Type', 'Authorization']
+  allowHeaders: ['Content-Type', 'Authorization'],
+  credentials: true,
 }))
+
+// Limites: taxa por IP e tamanho do corpo. Importação aceita foto de extrato
+// (até 4 MB de imagem, ~5,5 MB em base64); o resto da API não passa de 2 MB.
+app.use('/api/*', limiteGeral)
+const corpoGrande = bodyLimit({ maxSize: 8 * 1024 * 1024, onError: (c) => c.json({ error: 'Arquivo grande demais (máximo 8 MB).' }, 413) })
+const corpoNormal = bodyLimit({ maxSize: 2 * 1024 * 1024, onError: (c) => c.json({ error: 'Requisição grande demais (máximo 2 MB).' }, 413) })
+app.use('/api/*', (c, next) => new URL(c.req.url).pathname.startsWith('/api/importacao') ? corpoGrande(c, next) : corpoNormal(c, next))
 
 // API Routes
 app.route('/api/auth', authRoutes)

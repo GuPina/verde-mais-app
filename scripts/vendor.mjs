@@ -20,6 +20,9 @@ const copiar = (de, para) => fs.copyFileSync(nm(de), path.join(destino, para))
 copiar('axios/dist/axios.min.js', 'axios.min.js')
 copiar('chart.js/dist/chart.umd.js', 'chart.umd.min.js')
 copiar('xlsx/dist/xlsx.full.min.js', 'xlsx.full.min.js')
+copiar('jspdf/dist/jspdf.umd.min.js', 'jspdf.umd.min.js')
+copiar('pdfjs-dist/build/pdf.min.js', 'pdf.min.js')
+copiar('pdfjs-dist/build/pdf.worker.min.js', 'pdf.worker.min.js')
 
 // Font Awesome: só woff2 (todo navegador atual), sem as cópias .ttf.
 let fa = fs.readFileSync(nm('@fortawesome/fontawesome-free/css/all.min.css'), 'utf8')

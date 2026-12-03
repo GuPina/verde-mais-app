@@ -101,7 +101,7 @@
 
         ${sem.length ? `
           <div class="tm-group__head" style="margin-top:26px"><span class="td-eyebrow">Sem orçamento neste mês</span></div>
-          <div class="to-suggest">${sem.map(s => `<button class="to-suggest__chip" onclick="VMTerminalOrcamentos.novo('${s.categoria}'${s.sugestao ? `, ${s.sugestao}` : ''})">${esc(s.label)}${s.sugestao ? ` <em>· sugestão ${money(s.sugestao)}</em>` : ''} <i class="fas fa-plus"></i></button>`).join('')}</div>` : ''}
+          <div class="to-suggest">${sem.map(s => `<button class="to-suggest__chip" onclick="VMTerminalOrcamentos.novo(${vmJs(s.categoria)}${s.sugestao ? `, ${s.sugestao}` : ''})">${esc(s.label)}${s.sugestao ? ` <em>· sugestão ${money(s.sugestao)}</em>` : ''} <i class="fas fa-plus"></i></button>`).join('')}</div>` : ''}
       </div>`
     },
 

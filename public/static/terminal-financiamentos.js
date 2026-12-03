@@ -96,7 +96,7 @@
           ${quit ? '' : `<button class="td-button td-button--sm td-button--primary" onclick="VMTerminalFinanciamentos.pagar(${Number(f.id)}, ${Number(f.parcelas_pagas)}, ${Number(f.numero_parcelas)})"><i class="fas fa-check"></i> Pagar parcela</button>
           <button class="td-button td-button--sm" onclick="VMTerminalFinanciamentos.amortizar(${Number(f.id)})"><i class="fas fa-bolt"></i> Amortizar</button>`}
           <button class="td-button td-button--sm" onclick="VMTerminalFinanciamentos.editar(${Number(f.id)})"><i class="fas fa-pen"></i></button>
-          <button class="td-button td-button--sm" onclick="VMTerminalFinanciamentos.excluir(${Number(f.id)}, '${esc(f.descricao).replace(/'/g, '')}')"><i class="fas fa-trash"></i></button>
+          <button class="td-button td-button--sm" onclick="VMTerminalFinanciamentos.excluir(${Number(f.id)}, ${vmJs(f.descricao)})"><i class="fas fa-trash"></i></button>
         </div>
       </article>`
     },
@@ -233,7 +233,7 @@
     },
     async excluir(id, nome) {
       const vm = this._vm
-      if (!await (window.VM).vmConfirm(`Excluir o financiamento "${nome}" e todas as suas parcelas no fluxo de caixa?`)) return
+      if (!await (window.VM).vmConfirm(`Excluir o financiamento "${vmEsc(nome)}" e todas as suas parcelas no fluxo de caixa?`)) return
       const r = await vm.api('DELETE', `financiamentos/${id}`).catch(e => ({ error: e.response?.data?.error }))
       if (r?.success) { vm.toast('Financiamento removido.', 'success'); this.reload() }
       else vm.toast(r?.error || 'Erro ao excluir.', 'error')

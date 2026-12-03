@@ -538,7 +538,7 @@
     async pay(id, event) {
       event?.stopPropagation()
       const description = this._dueDescriptions?.[Number(id)] || 'esta despesa'
-      const ok = await this._vm.vmConfirm(`Marcar “${description}” como pago?`, {
+      const ok = await this._vm.vmConfirm(`Marcar “${vmEsc(description)}” como pago?`, {
         titulo: 'Confirmar pagamento', textoBotao: 'Confirmar', corBotao: T.primary, icone: '✓'
       })
       if (!ok) return

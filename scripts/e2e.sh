@@ -61,5 +61,5 @@ set -a; . /tmp/vm-e2e-cred.env; set +a
 
 echo "── fluxos"
 # Falhou? O 500 do teste diz só "referência X"; a causa está no log do app.
-E2E_BASE="http://localhost:$PORTA_APP/api" node --test "$RAIZ/tests/e2e/fluxos.mjs" || {
+E2E_BASE="http://localhost:$PORTA_APP/api" node --test --test-concurrency=1 "$RAIZ/tests/e2e/fluxos.mjs" "$RAIZ/tests/e2e/seguranca.mjs" || {
   echo "── últimas linhas de erro do servidor"; grep -iE "error|erro|exception" "$DIR/app.log" | tail -15; exit 1; }

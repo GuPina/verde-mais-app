@@ -124,8 +124,8 @@
           <small>${done ? 'concluído 🎉' : `faltam ${Math.max(0, total - receb)}`}</small>
         </div>
         <div class="fe-card__actions">
-          <button class="td-button td-button--sm td-button--primary" onclick="VMTerminalRecebimentos.verParcelas(${Number(r.id)}, '${esc(r.descricao).replace(/'/g, '')}')"><i class="fas fa-list"></i> Parcelas</button>
-          <button class="td-button td-button--sm" onclick="VMTerminalRecebimentos.excluir(${Number(r.id)}, '${esc(r.descricao).replace(/'/g, '')}')"><i class="fas fa-trash"></i></button>
+          <button class="td-button td-button--sm td-button--primary" onclick="VMTerminalRecebimentos.verParcelas(${Number(r.id)}, ${vmJs(r.descricao)})"><i class="fas fa-list"></i> Parcelas</button>
+          <button class="td-button td-button--sm" onclick="VMTerminalRecebimentos.excluir(${Number(r.id)}, ${vmJs(r.descricao)})"><i class="fas fa-trash"></i></button>
         </div>
       </article>`
     },
@@ -434,7 +434,7 @@
     },
     async excluir(id, nome) {
       const vm = this._vm
-      if (!await (window.VM).vmConfirm(`Excluir o recebimento "${nome}"? As parcelas e as receitas geradas por ele também são removidas.`)) return
+      if (!await (window.VM).vmConfirm(`Excluir o recebimento "${vmEsc(nome)}"? As parcelas e as receitas geradas por ele também são removidas.`)) return
       const r = await vm.api('DELETE', `antecipacao/recebimentos/${id}`).catch(e => ({ error: e.response?.data?.error }))
       if (r?.success) { vm.toast('Recebimento removido.', 'success'); this.reload() }
       else vm.toast(r?.error || 'Erro ao excluir.', 'error')
