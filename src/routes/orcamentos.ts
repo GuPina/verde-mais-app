@@ -1,3 +1,4 @@
+import { transacional } from '../lib/transacional'
 import { Hono } from 'hono'
 import { filtroDespesaDoMes } from '../lib/competencia'
 import { requireAuth } from './auth'
@@ -540,7 +541,7 @@ orcamentos.delete('/global', requireAuth, async (c) => {
 // Calcula e salva o rollover do mês anterior para o mês atual
 // Body: { mes_origem, ano_origem }  → cria rollover para mes_destino (seguinte)
 // ─────────────────────────────────────────────────────────────────────────────
-orcamentos.post('/calcular-rollover', requireAuth, async (c) => {
+orcamentos.post('/calcular-rollover', requireAuth, transacional, async (c) => {
   const user = c.get('user')
 
   if (user.plano === 'free') {
@@ -615,7 +616,7 @@ orcamentos.post('/calcular-rollover', requireAuth, async (c) => {
 // ─────────────────────────────────────────────────────────────────────────────
 // POST /api/orcamentos/copiar-mes
 // ─────────────────────────────────────────────────────────────────────────────
-orcamentos.post('/copiar-mes', requireAuth, async (c) => {
+orcamentos.post('/copiar-mes', requireAuth, transacional, async (c) => {
   const user = c.get('user')
 
   if (user.plano === 'free') {

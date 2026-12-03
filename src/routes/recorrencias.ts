@@ -1,3 +1,4 @@
+import { transacional } from '../lib/transacional'
 import { baseIA, modeloIA, fetchIA } from '../lib/ia'
 import { Hono } from 'hono'
 import { requireAuth } from './auth'
@@ -350,7 +351,7 @@ recorrencias.post('/:id/regra/testar', requireAuth, async (c) => {
 // Liga lançamentos soltos a esta recorrência. Com `substituir`, o lançamento
 // PREVISTO que a recorrência gerou naquele mês (despesa pendente, com o nome
 // da recorrência) sai — o real ocupa o lugar dele. Pago nunca é tocado.
-recorrencias.post('/:id/vincular', requireAuth, async (c) => {
+recorrencias.post('/:id/vincular', requireAuth, transacional, async (c) => {
   const user = c.get('user')
   if (user.plano === 'free') return c.json(MSG_FREE_REC, 403)
   const id = parseId(c.req.param('id'))
@@ -484,7 +485,7 @@ recorrencias.get('/:id/candidatos', requireAuth, async (c) => {
 // { sim: [ids], nao: [ids], aprender?: true, substituir?: true }
 // Sim vincula (e, com `aprender`, o nome diferente vira apelido da regra);
 // Não guarda a dispensa para a busca não mostrar de novo.
-recorrencias.post('/:id/candidatos/responder', requireAuth, async (c) => {
+recorrencias.post('/:id/candidatos/responder', requireAuth, transacional, async (c) => {
   const user = c.get('user')
   if (user.plano === 'free') return c.json(MSG_FREE_REC, 403)
   const ctx = await carregarRec(c.env.DB, user.id, c.req.param('id'))
@@ -654,7 +655,7 @@ recorrencias.post('/:id/preencher', requireAuth, async (c) => {
 // Vários meses de uma vez — o ano de 2027 inteiro, por exemplo. Mês que já
 // tem lançamento é pulado (nunca duplica); para no fim da recorrência; até 36
 // meses por vez.
-recorrencias.post('/:id/preencher-lote', requireAuth, async (c) => {
+recorrencias.post('/:id/preencher-lote', requireAuth, transacional, async (c) => {
   const user = c.get('user')
   if (user.plano === 'free') return c.json(MSG_FREE_REC, 403)
   const ctx = await carregarRec(c.env.DB, user.id, c.req.param('id'))
@@ -1226,7 +1227,7 @@ recorrencias.post('/:id/lancar', requireAuth, async (c) => {
 })
 
 // ─── POST /api/recorrencias/processar ── S-R4: gera transações automaticamente
-recorrencias.post('/processar', requireAuth, async (c) => {
+recorrencias.post('/processar', requireAuth, transacional, async (c) => {
   const user = c.get('user')
   if (user.plano === 'free') return c.json(MSG_FREE_REC, 403)   // RC22
   const body = await c.req.json().catch(() => ({})) as any
@@ -1304,7 +1305,7 @@ recorrencias.post('/processar', requireAuth, async (c) => {
 })
 
 // ─── POST /api/recorrencias/processar-mes ────────────────────────────────────
-recorrencias.post('/processar-mes', requireAuth, async (c) => {
+recorrencias.post('/processar-mes', requireAuth, transacional, async (c) => {
   const user = c.get('user')
   if (user.plano === 'free') return c.json(MSG_FREE_REC, 403)   // RC22
   const { mes, ano } = await c.req.json()

@@ -1,3 +1,4 @@
+import { transacional } from '../lib/transacional'
 import { Hono } from 'hono'
 import { requireAuth } from './auth'
 import { somarMeses } from '../lib/fatura'
@@ -249,7 +250,7 @@ financiamentos.get('/:id', requireAuth, async (c) => {
 })
 
 // POST /api/financiamentos
-financiamentos.post('/', requireAuth, async (c) => {
+financiamentos.post('/', requireAuth, transacional, async (c) => {
   const user = c.get('user')
 
   // ── Limite de plano ──
@@ -538,7 +539,7 @@ financiamentos.patch('/:id/parcela', requireAuth, async (c) => {
 })
 
 // PATCH /api/financiamentos/:id/amortizacao — amortização extraordinária
-financiamentos.patch('/:id/amortizacao', requireAuth, async (c) => {
+financiamentos.patch('/:id/amortizacao', requireAuth, transacional, async (c) => {
   const user = c.get('user')
   const id = parseId(c.req.param('id'))
   if (id === null) return c.json({ error: 'ID inválido.' }, 400)
@@ -973,7 +974,7 @@ financiamentos.get('/:id/candidatos', requireAuth, async (c) => {
 
 // ─── POST /api/financiamentos/:id/vincular ───────────────────────────────────
 // { itens: [{ despesa_id, papel }], nao: [ids], aprender?: true }
-financiamentos.post('/:id/vincular', requireAuth, async (c) => {
+financiamentos.post('/:id/vincular', requireAuth, transacional, async (c) => {
   const user = c.get('user')
   const ctx = await finDoUsuario(c.env.DB, user.id, c.req.param('id'))
   if (!ctx) return c.json({ error: 'Financiamento não encontrado' }, 404)

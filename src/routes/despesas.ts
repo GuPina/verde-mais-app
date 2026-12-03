@@ -1,3 +1,4 @@
+import { transacional } from '../lib/transacional'
 import { Hono } from 'hono'
 import { requireAuth } from './auth'
 import { faturaDaCompra, faturaDaParcela, faturaDaParcelaAncorada, somarMeses } from '../lib/fatura'
@@ -487,7 +488,7 @@ despesas.get('/', requireAuth, async (c) => {
 })
 
 // POST /api/despesas
-despesas.post('/', requireAuth, async (c) => {
+despesas.post('/', requireAuth, transacional, async (c) => {
   const user = c.get('user')
   const body = await c.req.json()
   const {
@@ -709,7 +710,7 @@ despesas.post('/', requireAuth, async (c) => {
 })
 
 // PATCH /api/despesas/batch-status — S2: marcar todas como pagas em lote (registro ANTES de /:id)
-despesas.patch('/batch-status', requireAuth, async (c) => {
+despesas.patch('/batch-status', requireAuth, transacional, async (c) => {
   const user = c.get('user')
   const { mes, ano, status } = await c.req.json()
 
@@ -743,7 +744,7 @@ despesas.patch('/batch-status', requireAuth, async (c) => {
 
 // PATCH /api/despesas/bulk-pagar — marcar multiplas despesas como pagas
 // ATENÇÃO: deve ficar ANTES de PATCH /:id para não ser interceptado pelo handler genérico
-despesas.patch('/bulk-pagar', requireAuth, async (c) => {
+despesas.patch('/bulk-pagar', requireAuth, transacional, async (c) => {
   const user = c.get('user')
   const body = await c.req.json().catch(() => null)
   const ids = idsValidos(body?.ids)
@@ -778,7 +779,7 @@ despesas.patch('/bulk-pagar', requireAuth, async (c) => {
 
 // PATCH /api/despesas/bulk-pendente — reverter múltiplas despesas para pendente
 // ATENÇÃO: deve ficar ANTES de PATCH /:id para não ser interceptado pelo handler genérico
-despesas.patch('/bulk-pendente', requireAuth, async (c) => {
+despesas.patch('/bulk-pendente', requireAuth, transacional, async (c) => {
   const user = c.get('user')
   const body = await c.req.json().catch(() => null)
   const ids = idsValidos(body?.ids)
@@ -851,7 +852,7 @@ async function ancoraDoGrupo(db: D1Database, groupId: string | null) {
     : null
 }
 
-despesas.put('/:id', requireAuth, async (c) => {
+despesas.put('/:id', requireAuth, transacional, async (c) => {
   const user = c.get('user')
   const id = c.req.param('id')
   if (!/^\d+$/.test(id)) return c.json({ error: 'ID inválido' }, 400)
@@ -1272,7 +1273,7 @@ despesas.patch('/:id', requireAuth, async (c) => {
 
 // DELETE /api/despesas/bulk — excluir múltiplas despesas de uma vez
 // ATENÇÃO: deve ficar ANTES de DELETE /:id
-despesas.delete('/bulk', requireAuth, async (c) => {
+despesas.delete('/bulk', requireAuth, transacional, async (c) => {
   const user = c.get('user')
   const body = await c.req.json().catch(() => null)
   const ids = idsValidos(body?.ids)

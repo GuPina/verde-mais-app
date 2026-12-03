@@ -1,3 +1,4 @@
+import { transacional } from '../lib/transacional'
 import { Hono } from 'hono'
 import { competenciaAno, competenciaData, competenciaMes, filtroDespesaDoMes, filtroNaoCancelada, filtroSemAporte } from '../lib/competencia'
 import { dividir, ALVO_CLASSICO, type DespesaDivisivel } from '../lib/divisao'
@@ -526,7 +527,7 @@ regra503020.get('/historico', requireAuth, async (c) => {
 
 // ── POST /api/regra-503020/aplicar-orcamentos — Bloco 7.2 ───────────────────
 // Aplica os orçamentos sugeridos pela Regra 50/30/20 diretamente nos orçamentos
-regra503020.post('/aplicar-orcamentos', requireAuth, async (c) => {
+regra503020.post('/aplicar-orcamentos', requireAuth, transacional, async (c) => {
   const user = c.get('user')
   const hoje = new Date()
   const mes = String(hoje.getMonth() + 1).padStart(2, '0')

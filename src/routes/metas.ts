@@ -1,3 +1,4 @@
+import { transacional } from '../lib/transacional'
 import { Hono } from 'hono'
 import { requireAuth } from './auth'
 import { ERRO_DATA, normalizarData } from '../lib/validacao'
@@ -481,7 +482,7 @@ metas.delete('/:id', requireAuth, async (c) => {
 // ─────────────────────────────────────────────────────────────────────────────
 // POST /api/metas/sincronizar-dividas
 // ─────────────────────────────────────────────────────────────────────────────
-metas.post('/sincronizar-dividas', requireAuth, async (c) => {
+metas.post('/sincronizar-dividas', requireAuth, transacional, async (c) => {
   const user = c.get('user')
 
   const metasDivida = await c.env.DB.prepare(

@@ -1,3 +1,4 @@
+import { transacional } from '../lib/transacional'
 import { Hono } from 'hono'
 import { limiteDoCartao, limitesDosCartoes } from '../lib/limite-cartao'
 
@@ -758,7 +759,7 @@ cartoes.get('/:id/fatura', requireAuth, async (c) => {
 // POST /api/cartoes/:id/compra
 // Lança uma compra nova (à vista ou parcelada) com lógica de fechamento correta
 // ─────────────────────────────────────────────────────────────────────────────
-cartoes.post('/:id/compra', requireAuth, async (c) => {
+cartoes.post('/:id/compra', requireAuth, transacional, async (c) => {
   const user   = c.get('user')
   const cardId = c.req.param('id')
 
@@ -872,7 +873,7 @@ cartoes.post('/:id/compra', requireAuth, async (c) => {
 // POST /api/cartoes/:id/compra-retroativa
 // Cadastra compra já em andamento (ex: 10x feita em Jan, estamos em Mar → 8 restantes)
 // ─────────────────────────────────────────────────────────────────────────────
-cartoes.post('/:id/compra-retroativa', requireAuth, async (c) => {
+cartoes.post('/:id/compra-retroativa', requireAuth, transacional, async (c) => {
   const user   = c.get('user')
   const cardId = c.req.param('id')
 
@@ -1018,7 +1019,7 @@ cartoes.patch('/charges/:id/pagar', requireAuth, async (c) => {
 // ─────────────────────────────────────────────────────────────────────────────
 // PATCH /api/cartoes/:id/pagar-fatura — Paga TODA a fatura de um mês
 // ─────────────────────────────────────────────────────────────────────────────
-cartoes.patch('/:id/pagar-fatura', requireAuth, async (c) => {
+cartoes.patch('/:id/pagar-fatura', requireAuth, transacional, async (c) => {
   const user   = c.get('user')
   const cardId = c.req.param('id')
   const { mes, ano } = await c.req.json()
@@ -1060,7 +1061,7 @@ cartoes.patch('/:id/pagar-fatura', requireAuth, async (c) => {
 // ─────────────────────────────────────────────────────────────────────────────
 // PATCH /api/cartoes/:id/pendente-fatura — Reverte TODA a fatura de um mês para pendente
 // ─────────────────────────────────────────────────────────────────────────────
-cartoes.patch('/:id/pendente-fatura', requireAuth, async (c) => {
+cartoes.patch('/:id/pendente-fatura', requireAuth, transacional, async (c) => {
   const user   = c.get('user')
   const cardId = c.req.param('id')
   const { mes, ano } = await c.req.json()
@@ -1242,7 +1243,7 @@ cartoes.patch('/compras/:groupId', requireAuth, async (c) => {
 // ─────────────────────────────────────────────────────────────────────────────
 // POST /api/cartoes/compras/:groupId/tags — vincular tags a todas as despesas do grupo
 // ─────────────────────────────────────────────────────────────────────────────
-cartoes.post('/compras/:groupId/tags', requireAuth, async (c) => {
+cartoes.post('/compras/:groupId/tags', requireAuth, transacional, async (c) => {
   const user    = c.get('user')
   const groupId = c.req.param('groupId')
 
@@ -1347,7 +1348,7 @@ cartoes.get('/:id/lancamentos', requireAuth, async (c) => {
 })
 
 // POST /api/cartoes/:id/lancamentos (redireciona para /compra)
-cartoes.post('/:id/lancamentos', requireAuth, async (c) => {
+cartoes.post('/:id/lancamentos', requireAuth, transacional, async (c) => {
   const user   = c.get('user')
   const cardId = c.req.param('id')
 
@@ -1427,7 +1428,7 @@ cartoes.post('/:id/lancamentos', requireAuth, async (c) => {
 })
 
 // POST /api/cartoes/:id/lancamentos-retroativos (legacy)
-cartoes.post('/:id/lancamentos-retroativos', requireAuth, async (c) => {
+cartoes.post('/:id/lancamentos-retroativos', requireAuth, transacional, async (c) => {
   // Redireciona para o novo endpoint
   c.req.param  // manter compatibilidade
   const user   = c.get('user')
@@ -1579,7 +1580,7 @@ async function verificarConquista(db: D1Database, userId: number, codigo: string
 
 // ─── POST /api/cartoes/sincronizar-despesas ── sincroniza despesas existentes ─
 // Garante que despesas de cartão criadas antes da v2 tenham card_charges
-cartoes.post('/sincronizar-despesas', requireAuth, async (c) => {
+cartoes.post('/sincronizar-despesas', requireAuth, transacional, async (c) => {
   const user = c.get('user')
 
   // Buscar despesas de cartão do usuário que NÃO têm card_charge associado
@@ -2009,7 +2010,7 @@ export function planejarReparo(todas: any[]) {
 // importação data_compra guarda o VENCIMENTO, não a data da compra. Agora ela
 // pula esses, e trata separado o parcelamento que pulou mês — que recalcular
 // fatura não resolve, porque a data da própria parcela nasceu errada.
-cartoes.post('/reparar-faturas', requireAuth, async (c) => {
+cartoes.post('/reparar-faturas', requireAuth, transacional, async (c) => {
   const user = c.get('user')
   const body = await c.req.json().catch(() => ({}))
   const simular = body.simular === true
@@ -2609,7 +2610,7 @@ cartoes.get('/:id/contestacoes', requireAuth, async (c) => {
 // Body: { descricao, categoria, valor_total, data_compra, parcelas_cartao1, 
 //          cartao1_id, cartao1_parcelas, cartao2_id, cartao2_parcelas, observacoes }
 // ─────────────────────────────────────────────────────────────────────────────
-cartoes.post('/split-compra', requireAuth, async (c) => {
+cartoes.post('/split-compra', requireAuth, transacional, async (c) => {
   const user = c.get('user')
   const {
     descricao, categoria, valor_total, data_compra, observacoes,

@@ -1,3 +1,4 @@
+import { transacional } from '../lib/transacional'
 import { Hono } from 'hono'
 import { requireAuth } from './auth'
 import { ERRO_DATA, normalizarData } from '../lib/validacao'
@@ -241,7 +242,7 @@ receitas.get('/', requireAuth, async (c) => {
 })
 
 // POST /api/receitas
-receitas.post('/', requireAuth, async (c) => {
+receitas.post('/', requireAuth, transacional, async (c) => {
   const user = c.get('user')
   const body = await c.req.json()
   const { data, valor, recorrente = false, frequencia, observacoes, meio_pagamento } = body
@@ -410,7 +411,7 @@ receitas.patch('/:id', requireAuth, async (c) => {
 })
 
 // DELETE /api/receitas/bulk — excluir múltiplas receitas de uma vez
-receitas.delete('/bulk', requireAuth, async (c) => {
+receitas.delete('/bulk', requireAuth, transacional, async (c) => {
   const user = c.get('user')
   const body = await c.req.json().catch(() => null)
   const ids = idsValidos(body?.ids)

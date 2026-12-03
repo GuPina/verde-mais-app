@@ -326,15 +326,20 @@ class Preparada {
     private sql: string,
     private params: any[] = [],
     private cliente?: pg.PoolClient,
+    private tx?: Transacao,
   ) {}
 
   bind(...params: any[]): Preparada {
-    return new Preparada(this.pool, this.sql, params, this.cliente)
+    return new Preparada(this.pool, this.sql, params, this.cliente, this.tx)
   }
 
   /** Usado internamente pelo batch() para prender a statement a uma transação. */
   _comCliente(cliente: pg.PoolClient): Preparada {
     return new Preparada(this.pool, this.sql, this.params, cliente)
+  }
+
+  _naTransacao(tx: Transacao): Preparada {
+    return new Preparada(this.pool, this.sql, this.params, undefined, tx)
   }
 
   private async exec(): Promise<pg.QueryResult> {
@@ -355,6 +360,7 @@ class Preparada {
     }
 
     try {
+      if (this.tx) return await this.tx._executar(texto, this.params)
       return await alvo.query(texto, this.params)
     } catch (e: any) {
       // Mantém a query traduzida no erro — sem isso, depurar vira adivinhação.
@@ -482,15 +488,46 @@ export class BancoCompativel {
   }
 }
 
-/** Banco preso a uma transação aberta (ver BancoCompativel.transacao). */
+/**
+ * Banco preso a uma transação aberta (ver BancoCompativel.transacao).
+ *
+ * Cada comando roda dentro de um SAVEPOINT. Motivo: o código das rotas tem
+ * vários "melhor esforço" — `INSERT ... .catch(() => {})` que pode falhar sem
+ * problema. Numa transação crua do Postgres, a primeira falha envenena todo o
+ * resto ("current transaction is aborted"). Com o savepoint, a falha engolida
+ * desfaz só aquele comando, como era fora da transação; a falha que sobe até a
+ * rota desfaz tudo. Os comandos de uma transação passam em fila, um por vez,
+ * para os savepoints não se cruzarem.
+ */
 export class Transacao {
+  private fila: Promise<unknown> = Promise.resolve()
+  private n = 0
   constructor(private pool: pg.Pool, private cliente: pg.PoolClient) {}
+
   prepare(sql: string): Preparada {
-    return new Preparada(this.pool, sql, [], this.cliente)
+    return new Preparada(this.pool, sql, [], this.cliente, this)
+  }
+
+  _executar(texto: string, params: any[]): Promise<pg.QueryResult> {
+    const rodar = async () => {
+      const sp = `vm_sp_${++this.n}`
+      await this.cliente.query(`SAVEPOINT ${sp}`)
+      try {
+        const r = await this.cliente.query(texto, params)
+        await this.cliente.query(`RELEASE SAVEPOINT ${sp}`)
+        return r
+      } catch (e) {
+        await this.cliente.query(`ROLLBACK TO SAVEPOINT ${sp}`).catch(() => {})
+        throw e
+      }
+    }
+    const p = this.fila.then(rodar, rodar)
+    this.fila = p.catch(() => {})
+    return p
   }
   async batch<T = any>(stmts: Preparada[]): Promise<D1Result<T>[]> {
     const out: D1Result<T>[] = []
-    for (const s of stmts) out.push(await s._comCliente(this.cliente).all<T>())
+    for (const s of stmts) out.push(await s._naTransacao(this).all<T>())
     return out
   }
   /** Transação dentro de transação: só continua na mesma. */

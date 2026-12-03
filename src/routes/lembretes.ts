@@ -1,3 +1,4 @@
+import { transacional } from '../lib/transacional'
 import { Hono } from 'hono'
 import { requireAuth } from './auth'
 import { getLimites, MSG_UPGRADE } from './planos'
@@ -571,7 +572,7 @@ lembretes.get('/calendario', requireAuth, async (c) => {
 // POST /api/lembretes/reset-status — resetar status_mes de lembretes cujo
 // proximo_vencimento já passou (recorrência automática)
 // ─────────────────────────────────────────────────────────────────────────────
-lembretes.post('/reset-status', requireAuth, async (c) => {
+lembretes.post('/reset-status', requireAuth, transacional, async (c) => {
   const user = c.get('user')
   const hoje = new Date().toISOString().split('T')[0]
 
@@ -597,7 +598,7 @@ lembretes.post('/reset-status', requireAuth, async (c) => {
 // ─────────────────────────────────────────────────────────────────────────────
 // S-L7: POST /api/lembretes/bulk — criar múltiplos lembretes
 // ─────────────────────────────────────────────────────────────────────────────
-lembretes.post('/bulk', requireAuth, async (c) => {
+lembretes.post('/bulk', requireAuth, transacional, async (c) => {
   const user = c.get('user')
   const lim  = getLimites(user.plano)
   const body = await c.req.json() as any

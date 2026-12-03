@@ -1,3 +1,4 @@
+import { transacional } from '../lib/transacional'
 import { baseIA, modeloIA, fetchIA } from '../lib/ia'
 /**
  * organizador.ts — VerdeMais v3.2
@@ -110,7 +111,7 @@ router.get('/tags', requireAuth, async (c) => {
 // ── POST /api/organizador/mesclar ───────────────────────────────────────────
 // Body: { categorias_origem: string[], categoria_destino: string }
 // Une todas as despesas das categorias_origem na categoria_destino
-router.post('/mesclar', requireAuth, async (c) => {
+router.post('/mesclar', requireAuth, transacional, async (c) => {
   const user = c.get('user')
   const body = await c.req.json().catch(() => ({})) as any
 
@@ -151,7 +152,7 @@ router.post('/mesclar', requireAuth, async (c) => {
 
 // ── POST /api/organizador/renomear ──────────────────────────────────────────
 // Body: { categoria_origem: string, categoria_destino: string }
-router.post('/renomear', requireAuth, async (c) => {
+router.post('/renomear', requireAuth, transacional, async (c) => {
   const user = c.get('user')
   const body = await c.req.json().catch(() => ({})) as any
 
@@ -185,7 +186,7 @@ router.post('/renomear', requireAuth, async (c) => {
 // ── POST /api/organizador/aplicar-tags-lote ─────────────────────────────────
 // Body: { tag_id: number, filtro: { categoria?, descricao_contem?, status?, sem_tag? } }
 // Aplica a tag a todas as despesas que batem com o filtro
-router.post('/aplicar-tags-lote', requireAuth, async (c) => {
+router.post('/aplicar-tags-lote', requireAuth, transacional, async (c) => {
   const user = c.get('user')
   const body = await c.req.json().catch(() => ({})) as any
 
@@ -259,7 +260,7 @@ router.post('/aplicar-tags-lote', requireAuth, async (c) => {
 
 // ── POST /api/organizador/remover-tags-lote ─────────────────────────────────
 // Body: { tag_id: number, filtro: { categoria?, descricao_contem? } }
-router.post('/remover-tags-lote', requireAuth, async (c) => {
+router.post('/remover-tags-lote', requireAuth, transacional, async (c) => {
   const user = c.get('user')
   const body = await c.req.json().catch(() => ({})) as any
 
@@ -613,7 +614,7 @@ router.get('/identidades', requireAuth, async (c) => {
 // chave. Um cliente desatualizado (ou um usuário com duas abas abertas) teria
 // ids de uma fila velha, e escrever em cima deles mudaria lançamento que não
 // está mais no grupo.
-router.post('/decisoes/aplicar', requireAuth, async (c) => {
+router.post('/decisoes/aplicar', requireAuth, transacional, async (c) => {
   const user = c.get('user')
   const body = await c.req.json().catch(() => ({})) as any
   const tipo = String(body?.tipo || '')
@@ -740,7 +741,7 @@ router.post('/decisoes/dispensar', requireAuth, async (c) => {
 })
 
 // ── POST /api/organizador/desfazer ──────────────────────────────────────────
-router.post('/desfazer', requireAuth, async (c) => {
+router.post('/desfazer', requireAuth, transacional, async (c) => {
   const user = c.get('user')
   const body = await c.req.json().catch(() => ({})) as any
   const acaoId = Number(body?.acao_id)

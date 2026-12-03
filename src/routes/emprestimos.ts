@@ -1,3 +1,4 @@
+import { transacional } from '../lib/transacional'
 import { Hono } from 'hono'
 import { requireAuth } from './auth'
 import { getLimites, MSG_UPGRADE } from './planos'
@@ -199,7 +200,7 @@ emprestimos.get('/:id', requireAuth, async (c) => {
 })
 
 // POST /api/emprestimos
-emprestimos.post('/', requireAuth, async (c) => {
+emprestimos.post('/', requireAuth, transacional, async (c) => {
   const user = c.get('user')
 
   // ── Limite de plano ──
@@ -563,7 +564,7 @@ emprestimos.patch('/:id/conciliar', requireAuth, async (c) => {
 })
 
 // PATCH /api/emprestimos/:id/amortizacao — amortização extraordinária
-emprestimos.patch('/:id/amortizacao', requireAuth, async (c) => {
+emprestimos.patch('/:id/amortizacao', requireAuth, transacional, async (c) => {
   const user = c.get('user')
   const id = parseId(c.req.param('id'))
   if (id === null) return c.json({ error: 'ID inválido.' }, 400)
@@ -877,7 +878,7 @@ emprestimos.get('/:id/calendario', requireAuth, async (c) => {
 })
 
 // POST /api/emprestimos/verificar-atrasos — marca empréstimos em atraso automaticamente
-emprestimos.post('/verificar-atrasos', requireAuth, async (c) => {
+emprestimos.post('/verificar-atrasos', requireAuth, transacional, async (c) => {
   const user = c.get('user')
   const hoje = new Date()
 

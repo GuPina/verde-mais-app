@@ -1,3 +1,4 @@
+import { transacional } from '../lib/transacional'
 import { Hono } from 'hono'
 import { sqlLimiteDisponivel } from '../lib/limite-cartao'
 import { requireAuth } from './auth'
@@ -80,7 +81,7 @@ antecipacao.get('/', requireAuth, async (c) => {
 // ── POST /api/antecipacao — criar antecipação ─────────────────────────────
 // Lógica: ao confirmar status='antecipada', cria despesa no mês atual e
 // cancela/remove a despesa original do mês futuro (referencia_id/tipo='despesa')
-antecipacao.post('/', requireAuth, async (c) => {
+antecipacao.post('/', requireAuth, transacional, async (c) => {
   const user = c.get('user')
   const body = await c.req.json()
   const {
@@ -317,7 +318,7 @@ antecipacao.get('/parcelas-disponiveis', requireAuth, async (c) => {
 })
 
 // ── PUT /api/antecipacao/:id — editar antecipação ─────────────────────────
-antecipacao.put('/:id', requireAuth, async (c) => {
+antecipacao.put('/:id', requireAuth, transacional, async (c) => {
   const user = c.get('user')
   const id = parseId(c.req.param('id')) // AN8
   if (id === null) return c.json({ error: 'ID inválido.' }, 400)
@@ -363,7 +364,7 @@ antecipacao.put('/:id', requireAuth, async (c) => {
 
 // ── PATCH /api/antecipacao/:id/status ────────────────────────────────────
 // Ao confirmar (status='antecipada'): cria despesa no mês atual e cancela original
-antecipacao.patch('/:id/status', requireAuth, async (c) => {
+antecipacao.patch('/:id/status', requireAuth, transacional, async (c) => {
   const user = c.get('user')
   const id = parseId(c.req.param('id')) // AN8
   if (id === null) return c.json({ error: 'ID inválido.' }, 400)
@@ -474,7 +475,7 @@ antecipacao.patch('/:id/status', requireAuth, async (c) => {
 })
 
 // ── DELETE /api/antecipacao/:id ───────────────────────────────────────────
-antecipacao.delete('/:id', requireAuth, async (c) => {
+antecipacao.delete('/:id', requireAuth, transacional, async (c) => {
   const user = c.get('user')
   const id = parseId(c.req.param('id')) // AN8
   if (id === null) return c.json({ error: 'ID inválido.' }, 400)
@@ -569,7 +570,7 @@ antecipacao.get('/recebimentos', requireAuth, async (c) => {
 })
 
 // ── POST /api/recebimentos — criar recebimento parcelado ──────────────────
-antecipacao.post('/recebimentos', requireAuth, async (c) => {
+antecipacao.post('/recebimentos', requireAuth, transacional, async (c) => {
   const user = c.get('user')
   const body = await c.req.json()
   const { descricao, valor_total, numero_parcelas, valor_parcela,
@@ -662,7 +663,7 @@ antecipacao.get('/recebimentos/:id/parcelas', requireAuth, async (c) => {
 //
 // O `valor_total` do contrato também não se mexe: é a referência histórica, o
 // que foi combinado lá atrás. O que muda é o PLANO — quantas faltam e de quanto.
-antecipacao.post('/recebimentos/:id/reorganizar', requireAuth, async (c) => {
+antecipacao.post('/recebimentos/:id/reorganizar', requireAuth, transacional, async (c) => {
   const user = c.get('user')
   const id = parseId(c.req.param('id'))
   if (id === null) return c.json({ error: 'ID inválido.' }, 400)
@@ -789,7 +790,7 @@ antecipacao.patch('/recebimentos/parcelas/:id/valor', requireAuth, async (c) => 
   return c.json({ success: true, message: 'Valor previsto da parcela atualizado!' })
 })
 
-antecipacao.patch('/recebimentos/parcelas/:id/receber', requireAuth, async (c) => {
+antecipacao.patch('/recebimentos/parcelas/:id/receber', requireAuth, transacional, async (c) => {
   const user = c.get('user')
   const parcelaId = parseId(c.req.param('id')) // RP7
   if (parcelaId === null) return c.json({ error: 'ID inválido.' }, 400)
@@ -898,7 +899,7 @@ antecipacao.patch('/recebimentos/parcelas/:id/receber', requireAuth, async (c) =
 // Para a parcela JÁ recebida a menos, antes de existir o campo de valor
 // original: informa quanto ela deveria ter trazido e o restante vira parcela.
 // A receita lançada não muda — o dinheiro que entrou continua o mesmo.
-antecipacao.post('/recebimentos/parcelas/:id/parcial', requireAuth, async (c) => {
+antecipacao.post('/recebimentos/parcelas/:id/parcial', requireAuth, transacional, async (c) => {
   const user = c.get('user')
   const parcelaId = parseId(c.req.param('id'))
   if (parcelaId === null) return c.json({ error: 'ID inválido.' }, 400)
@@ -956,7 +957,7 @@ async function criarSaldo(db: D1Database, userId: number, parcela: any, parcelaI
 }
 
 // ── DELETE /api/recebimentos/:id ──────────────────────────────────────────
-antecipacao.delete('/recebimentos/:id', requireAuth, async (c) => {
+antecipacao.delete('/recebimentos/:id', requireAuth, transacional, async (c) => {
   const user = c.get('user')
   const id = parseId(c.req.param('id')) // RP7
   if (id === null) return c.json({ error: 'ID inválido.' }, 400)
