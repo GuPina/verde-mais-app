@@ -421,7 +421,7 @@
       const sim = await vm.api('POST', `antecipacao/recebimentos/parcelas/${parcelaId}/parcial`, { valor_original, simular: true }).catch(e => ({ error: e.response?.data?.error }))
       if (!sim?.simular) return vm.toast(sim?.error || 'Não foi possível calcular.', 'error')
       const ok = await vm.vmConfirm(`Parcela ${Number(p.numero_parcela)}: fica <b>${money(sim.recebida.valor)}</b> recebida.<br>Nova parcela: <b>${money(sim.saldo.valor)}</b> para <b>${dfmt(sim.saldo.data_prevista)}</b> (mínimo do contrato dela: ${money(sim.saldo.valor_previsto)}).`,
-        { titulo: 'Criar o saldo?', textoBotao: 'Criar parcela', icone: '🧩' })
+        { titulo: 'Criar o saldo?', textoBotao: 'Criar parcela', corBotao: '#3DDC84', icone: '🧩' })
       if (!ok) return
       const r = await vm.api('POST', `antecipacao/recebimentos/parcelas/${parcelaId}/parcial`, { valor_original }).catch(e => ({ error: e.response?.data?.error }))
       if (!r?.success) return vm.toast(r?.error || 'Não foi possível criar o saldo.', 'error')

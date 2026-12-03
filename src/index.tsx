@@ -700,7 +700,7 @@ function appShell() {
   <script src="/static/terminal-financiamentos.js?v=20261105-2"></script>
   <script src="/static/terminal-emprestimos.js?v=20260910-4"></script>
   <script src="/static/terminal-antecipacao.js?v=20260909-1"></script>
-  <script src="/static/terminal-recebimentos.js?v=20261202-1"></script>
+  <script src="/static/terminal-recebimentos.js?v=20261203-1"></script>
   <script src="/static/terminal-diagnostico.js?v=20260916-2"></script>
   <script src="/static/terminal-projecao.js?v=20260914-5"></script>
   <script src="/static/terminal-comparativo.js?v=20260831-1"></script>
