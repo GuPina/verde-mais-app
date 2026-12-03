@@ -1,0 +1,36 @@
+# Testes a cada push e pull request.
+#
+# O Render publica direto da main. Para um push quebrado não ir ao ar, ligue
+# no painel do Render: Settings → Build & Deploy → Auto-Deploy → "After CI
+# Checks Pass". Aí o deploy espera este workflow ficar verde.
+name: CI
+
+on:
+  push:
+    branches: [main, ux-metas-orcamentos]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  testes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - name: Tipos (tsc)
+        run: npm run typecheck
+      - name: Regras (testes de unidade)
+        run: npm test
+      - name: Bibliotecas de public/static/vendor batem com o package.json
+        run: npm run vendor && git diff --exit-code -- public/static/vendor
+      - name: Fluxos de ponta a ponta (Postgres 16 descartável)
+        # O script cria o banco como usuário postgres, daí o sudo.
+        run: sudo -E env "PATH=$PATH" bash scripts/e2e.sh
