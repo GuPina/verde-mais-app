@@ -692,10 +692,12 @@ antecipacao.post('/recebimentos/:id/reorganizar', requireAuth, transacional, asy
 
   // A primeira data nova: a que o usuário mandar, ou a da próxima pendente, ou
   // um mês depois da última recebida. Nunca antes do que já aconteceu.
-  const ultimaRecebida = recebidas.length
-    ? String(recebidas[recebidas.length - 1].data_prevista).slice(0, 10) : null
-  const proximaPendente = pendentes.length
-    ? String(pendentes[0].data_prevista).slice(0, 10) : null
+  const ultRec = recebidas[recebidas.length - 1]
+  const ultimaRecebida = ultRec
+    ? String(ultRec.data_prevista || ultRec.data_recebimento || hojeBR()).slice(0, 10) : null
+  const comData = pendentes.filter(p => p.data_prevista)
+  const proximaPendente = comData.length
+    ? String(comData[0].data_prevista).slice(0, 10) : null
   const inicio = data_inicio
     || proximaPendente
     || (ultimaRecebida ? somarMeses(ultimaRecebida, 1) : hojeBR())
@@ -838,11 +840,9 @@ antecipacao.patch('/recebimentos/parcelas/:id/receber', requireAuth, transaciona
   const divisao = valorOriginal != null && gerar_saldo !== false
     ? dividirParcial({ previsto: valorPrevisto, original: valorOriginal, pago: valorEfetivo })
     : null
-  let dataSaldo: string | null = null
-  if (divisao) {
-    if (data_saldo && !dataValida(data_saldo)) return c.json({ error: 'Data da parcela do saldo inválida.' }, 400)
-    dataSaldo = data_saldo ? String(data_saldo).slice(0, 10) : proximoMes(parcela.data_prevista, dataRec)
-  }
+  // O saldo fica sem data (em aberto) a menos que a data venha informada.
+  if (divisao && data_saldo && !dataValida(data_saldo)) return c.json({ error: 'Data da parcela do saldo inválida.' }, 400)
+  const dataSaldo: string | null = divisao && data_saldo ? String(data_saldo).slice(0, 10) : null
 
   // Criar receita automaticamente se solicitado
   let receitaId = null
@@ -871,7 +871,7 @@ antecipacao.patch('/recebimentos/parcelas/:id/receber', requireAuth, transaciona
          observacoes || parcela.observacoes || null, parcelaId, user.id).run()
 
   let saldo: any = null
-  if (divisao) saldo = await criarSaldo(c.env.DB, user.id, parcela, parcelaId, divisao, dataSaldo!, dataRec)
+  if (divisao) saldo = await criarSaldo(c.env.DB, user.id, parcela, parcelaId, divisao, dataSaldo, dataRec)
 
   // Verificar se todas as parcelas foram recebidas
   const pendentes = await c.env.DB.prepare(
@@ -889,7 +889,7 @@ antecipacao.patch('/recebimentos/parcelas/:id/receber', requireAuth, transaciona
   return c.json({
     success: true, receita_id: receitaId, saldo,
     message: saldo
-      ? `Parcela ${parcela.numero_parcela}: ${brl(valorEfetivo)} recebidos. Os ${brl(saldo.valor)} restantes viraram uma nova parcela para ${saldo.data_prevista.split('-').reverse().join('/')}.`
+      ? `Parcela ${parcela.numero_parcela}: ${brl(valorEfetivo)} recebidos. Os ${brl(saldo.valor)} restantes viraram a parcela ${saldo.numero_parcela}${descData(saldo.data_prevista)}.`
       : `Parcela ${parcela.numero_parcela} marcada como recebida!`,
   })
 })
@@ -921,11 +921,15 @@ antecipacao.post('/recebimentos/parcelas/:id/parcial', requireAuth, transacional
   const divisao = dividirParcial({ previsto, original: valorOriginal, pago })
   if (!divisao) return c.json({ error: `O valor original precisa ser maior que o recebido (${brl(pago)}).` }, 400)
   if (b.data_saldo && !dataValida(b.data_saldo)) return c.json({ error: 'Data da parcela do saldo inválida.' }, 400)
-  const dataRec = String(parcela.data_recebimento || new Date().toISOString()).slice(0, 10)
-  const dataSaldo = b.data_saldo ? String(b.data_saldo).slice(0, 10) : proximoMes(parcela.data_prevista, dataRec)
+  const dataRec = String(parcela.data_recebimento || hojeBR()).slice(0, 10)
+  const dataSaldo = b.data_saldo ? String(b.data_saldo).slice(0, 10) : null
 
-  if (b.simular) return c.json({ simular: true, recebida: { valor: pago, previsto_antes: previsto, previsto_depois: divisao.previsto_recebida },
-    saldo: { valor: divisao.restante, valor_previsto: divisao.previsto_saldo, data_prevista: dataSaldo } })
+  if (b.simular) {
+    const total = await totalParcelas(c.env.DB, user.id, parcela.recebimento_id)
+    return c.json({ simular: true, recebida: { valor: pago, previsto_antes: previsto, previsto_depois: divisao.previsto_recebida },
+      saldo: { valor: divisao.restante, valor_previsto: divisao.previsto_saldo, data_prevista: dataSaldo, numero_parcela: total.ultimo + 1 },
+      total_parcelas: { antes: total.contrato, depois: total.contrato + 1 } })
+  }
 
   await c.env.DB.prepare('UPDATE recebimentos_parcelas SET valor_previsto=?, valor_original=? WHERE id=? AND user_id=?')
     .bind(divisao.previsto_recebida, valorOriginal, parcelaId, user.id).run()
@@ -934,26 +938,80 @@ antecipacao.post('/recebimentos/parcelas/:id/parcial', requireAuth, transacional
   await c.env.DB.prepare(`UPDATE recebimentos_parcelados SET status='ativo' WHERE id=? AND user_id=? AND status='concluido'`)
     .bind(parcela.recebimento_id, user.id).run()
   return c.json({ success: true, saldo,
-    message: `Os ${brl(saldo.valor)} que faltaram da parcela ${parcela.numero_parcela} viraram uma nova parcela para ${saldo.data_prevista.split('-').reverse().join('/')}.` })
+    message: `Os ${brl(saldo.valor)} que faltaram da parcela ${parcela.numero_parcela} viraram a parcela ${saldo.numero_parcela}${descData(saldo.data_prevista)}.` })
 })
 
 const brl = (v: number) => 'R$ ' + Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
-/** Um mês depois do vencimento da parcela (ou do recebimento, se a data dela não servir). */
-function proximoMes(dataPrevista: unknown, dataRec: string): string {
-  const base = /^\d{4}-\d{2}-\d{2}/.test(String(dataPrevista || '')) ? String(dataPrevista).slice(0, 10) : dataRec
-  return somarMeses(base, 1)
+const descData = (d: string | null) => d ? `, prevista para ${d.split('-').reverse().join('/')}` : ', em aberto (sem data)'
+
+/** Quantas parcelas o contrato tem e qual o maior número já usado. */
+async function totalParcelas(db: D1Database, userId: number, recId: number) {
+  const r = await db.prepare(
+    `SELECT r.numero_parcelas AS contrato, COALESCE(MAX(p.numero_parcela), 0) AS ultimo
+       FROM recebimentos_parcelados r LEFT JOIN recebimentos_parcelas p ON p.recebimento_id = r.id
+      WHERE r.id = ? AND r.user_id = ? GROUP BY r.numero_parcelas`
+  ).bind(recId, userId).first() as any
+  const ultimo = Number(r?.ultimo) || 0
+  return { ultimo, contrato: Math.max(Number(r?.contrato) || 0, ultimo) }
 }
 
+/**
+ * O que faltou de uma parcela vira uma parcela A MAIS no contrato: ganha o
+ * próximo número (34 → 35), fica sem data até o pagador acertar e o total de
+ * parcelas sobe um. O vínculo com a parcela de origem fica em `saldo_de`.
+ */
 async function criarSaldo(db: D1Database, userId: number, parcela: any, parcelaId: number,
-                          d: { restante: number; previsto_saldo: number }, dataSaldo: string, dataRec: string) {
+                          d: { restante: number; previsto_saldo: number }, dataSaldo: string | null, dataRec: string) {
+  const total = await totalParcelas(db, userId, parcela.recebimento_id)
+  const numero = total.ultimo + 1
   const obs = `Saldo da parcela ${parcela.numero_parcela} (recebimento parcial em ${dataRec.split('-').reverse().join('/')})`
   const r = await db.prepare(
     `INSERT INTO recebimentos_parcelas (recebimento_id, user_id, numero_parcela, valor, valor_previsto, data_prevista, status, observacoes, saldo_de)
      VALUES (?, ?, ?, ?, ?, ?, 'pendente', ?, ?)`
-  ).bind(parcela.recebimento_id, userId, parcela.numero_parcela, d.restante, d.previsto_saldo, dataSaldo, obs, parcelaId).run()
-  return { id: Number(r.meta.last_row_id), numero_parcela: parcela.numero_parcela, valor: d.restante, valor_previsto: d.previsto_saldo, data_prevista: dataSaldo }
+  ).bind(parcela.recebimento_id, userId, numero, d.restante, d.previsto_saldo, dataSaldo, obs, parcelaId).run()
+  await db.prepare(`UPDATE recebimentos_parcelados SET numero_parcelas = ? WHERE id = ? AND user_id = ?`)
+    .bind(Math.max(total.contrato + 1, numero), parcela.recebimento_id, userId).run()
+  return { id: Number(r.meta.last_row_id), numero_parcela: numero, saldo_da_parcela: parcela.numero_parcela,
+           valor: d.restante, valor_previsto: d.previsto_saldo, data_prevista: dataSaldo }
 }
+
+// ── POST /api/recebimentos/parcelas/:id/saldo-em-aberto { simular? } ──────
+// Saldo criado antes desta versão: tinha data ("um mês depois") e repetia o
+// número da parcela de origem. Aqui ele passa a ser como os novos — sem data e
+// como parcela a mais no total. Só mexe em saldo ainda não recebido.
+antecipacao.post('/recebimentos/parcelas/:id/saldo-em-aberto', requireAuth, transacional, async (c) => {
+  const user = c.get('user')
+  const id = parseId(c.req.param('id'))
+  if (id === null) return c.json({ error: 'ID inválido.' }, 400)
+  const b = await c.req.json().catch(() => ({})) as any
+  const p = await c.env.DB.prepare(
+    `SELECT p.*, o.numero_parcela AS origem_numero FROM recebimentos_parcelas p
+       LEFT JOIN recebimentos_parcelas o ON o.id = p.saldo_de
+      WHERE p.id = ? AND p.user_id = ?`
+  ).bind(id, user.id).first() as any
+  if (!p || !p.saldo_de) return c.json({ error: 'Parcela de saldo não encontrada.' }, 404)
+  if (p.status === 'recebida') return c.json({ error: 'Este saldo já foi recebido.' }, 400)
+
+  const total = await totalParcelas(c.env.DB, user.id, p.recebimento_id)
+  const repete = Number(p.numero_parcela) === Number(p.origem_numero)
+  const depois = {
+    numero_parcela: repete ? total.ultimo + 1 : Number(p.numero_parcela),
+    data_prevista: null as string | null,
+    total_parcelas: repete ? total.contrato + 1 : total.contrato,
+  }
+  const antes = { numero_parcela: Number(p.numero_parcela), data_prevista: p.data_prevista || null, total_parcelas: total.contrato }
+  if (b.simular) return c.json({ simular: true, antes, depois, valor: Number(p.valor) })
+
+  await c.env.DB.prepare(`UPDATE recebimentos_parcelas SET numero_parcela = ?, data_prevista = NULL WHERE id = ? AND user_id = ?`)
+    .bind(depois.numero_parcela, id, user.id).run()
+  if (repete) {
+    await c.env.DB.prepare(`UPDATE recebimentos_parcelados SET numero_parcelas = ? WHERE id = ? AND user_id = ?`)
+      .bind(depois.total_parcelas, p.recebimento_id, user.id).run()
+  }
+  return c.json({ success: true, antes, depois,
+    message: `O saldo de ${brl(Number(p.valor))} agora é a parcela ${depois.numero_parcela} de ${depois.total_parcelas}, em aberto (sem data).` })
+})
 
 // ── DELETE /api/recebimentos/:id ──────────────────────────────────────────
 antecipacao.delete('/recebimentos/:id', requireAuth, transacional, async (c) => {

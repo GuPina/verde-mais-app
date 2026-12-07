@@ -224,6 +224,11 @@
 
       // Parcelas que já têm um saldo criado a partir delas.
       const comSaldo = new Set(ps.filter(p => p.saldo_de).map(p => Number(p.saldo_de)))
+      const porId = new Map(ps.map(p => [Number(p.id), p]))
+      const origem = (p) => porId.get(Number(p.saldo_de))?.numero_parcela ?? '?'
+      // Saldo criado antes de ficar "em aberto": tinha data ou repetia o número.
+      const antigo = (p) => p.saldo_de && p.status !== 'recebida' &&
+        (p.data_prevista || Number(origem(p)) === Number(p.numero_parcela))
       const linha = (p) => {
         const rec = p.status === 'recebida'
         const previsto = p.valor_previsto == null ? Number(p.valor) : Number(p.valor_previsto)
@@ -242,8 +247,9 @@
                 (extra > 0 ? ` · <b>+${money(extra)} de correção</b>` : '') +
                 (suspeita ? ` · <b class="rp-parcial">${money(-extra)} abaixo do mínimo</b>` : '')
               : p.saldo_de
-                ? `saldo da parcela ${p.numero_parcela} · prevista para ${dfmt(p.data_prevista)}`
-                : `prevista para ${dfmt(p.data_prevista)} · mínimo do contrato`}</small>
+                ? `saldo da parcela ${origem(p)} · ${p.data_prevista ? `prevista para ${dfmt(p.data_prevista)}` : 'em aberto, sem data'}`
+                : p.data_prevista ? `prevista para ${dfmt(p.data_prevista)} · mínimo do contrato` : 'em aberto, sem data'}</small>
+            ${antigo(p) ? `<button class="tl-link rp-foi-parcial" onclick="VMTerminalRecebimentos.saldoEmAberto(${Number(id)}, ${Number(p.id)})">Deixar em aberto (sem data) e somar ao total de parcelas</button>` : ''}
             ${suspeita ? `<button class="tl-link rp-foi-parcial" onclick="VMTerminalRecebimentos.foiParcial(${Number(id)}, ${Number(p.id)})">Foi um recebimento parcial? Criar parcela com o que faltou</button>` : ''}
           </span>
           ${rec
@@ -354,8 +360,8 @@
       if (!p) return
       const s = this._st()
       const previsto = p.valor_previsto == null ? Number(p.valor) : Number(p.valor_previsto)
-      const prox = (iso) => { const [a, m, d] = String(iso).slice(0, 10).split('-').map(Number); const dt = new Date(a, m, 1); const ult = new Date(a, m + 1, 0).getDate(); return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(Math.min(d, ult)).padStart(2, '0')}` }
-      this._rx = { recId: Number(recId), parcelaId: Number(parcelaId), previsto, numero: p.numero_parcela }
+      const proxNum = Math.max(0, ...(this._parcelas || []).map(x => Number(x.numero_parcela) || 0)) + 1
+      this._rx = { recId: Number(recId), parcelaId: Number(parcelaId), previsto, numero: p.numero_parcela, proxNum }
       this._vm.showModal(`<div style="font-family:var(--terminal-font);color:var(--terminal-ink)">
         <div style="font-size:16px;font-weight:640">Receber parcela ${Number(p.numero_parcela)}${p.saldo_de ? ' (saldo)' : ''}</div>
         <div style="color:var(--terminal-ink-soft);font-size:12px;line-height:1.5;margin:4px 0 16px">
@@ -367,8 +373,7 @@
         <div style="margin-top:12px">${this._lab('Recebido em')}<input id="rx-data" type="date" style="${s}" value="${new Date().toISOString().slice(0, 10)}"></div>
         <div id="rx-saldo" class="rx-saldo" style="display:none">
           <label class="rx-check"><input type="checkbox" id="rx-gerar" checked style="accent-color:var(--terminal-primary)" onchange="VMTerminalRecebimentos._rxResumo()">
-            <span>Criar uma parcela com o restante de <b id="rx-restante"></b></span></label>
-          <div id="rx-data-saldo-wrap">${this._lab('Data prevista do restante')}<input id="rx-data-saldo" type="date" style="${s}" value="${prox(p.data_prevista || new Date().toISOString())}"></div>
+            <span>Criar a parcela ${proxNum} com o restante de <b id="rx-restante"></b>, em aberto (sem data)</span></label>
         </div>
         <p class="rx-resumo" id="rx-resumo"></p>
         <div style="display:flex;gap:8px;margin-top:10px">
@@ -386,10 +391,9 @@
       const extra = Math.round(((pago || 0) - this._rx.previsto) * 100) / 100
       box.style.display = original > 0 && pago > 0 && falta >= 0.01 ? '' : 'none'
       const r = g('rx-restante'); if (r) r.textContent = money(falta)
-      const ws = g('rx-data-saldo-wrap'); if (ws) ws.style.display = g('rx-gerar')?.checked ? '' : 'none'
       resumo.innerHTML = !(pago > 0) ? 'Informe o valor pago.'
         : falta >= 0.01 ? (g('rx-gerar')?.checked
-            ? `Entram <b>${money(pago)}</b> agora e <b>${money(falta)}</b> ficam a receber numa nova parcela.`
+            ? `Entram <b>${money(pago)}</b> agora. Os <b>${money(falta)}</b> viram a parcela ${this._rx.proxNum}, em aberto, e o contrato passa a ter uma parcela a mais.`
             : `<b class="rp-parcial">Os ${money(falta)} que faltam não serão cobrados em lugar nenhum.</b>`)
         : extra > 0 ? `Entram <b>${money(pago)}</b> · <b>+${money(extra)}</b> de correção sobre o mínimo.`
         : `Entram <b>${money(pago)}</b>.`
@@ -400,7 +404,7 @@
       if (!(pago > 0)) return vm.toast('Informe o valor pago.', 'error')
       if (!(original > 0)) return vm.toast('Informe o valor original da parcela.', 'error')
       const body = { valor_real: pago, valor_original: original, data_recebimento: g('rx-data')?.value || undefined,
-        gerar_saldo: !!g('rx-gerar')?.checked, data_saldo: g('rx-data-saldo')?.value || undefined }
+        gerar_saldo: !!g('rx-gerar')?.checked }
       const r = await vm.api('PATCH', `antecipacao/recebimentos/parcelas/${x.parcelaId}/receber`, body).catch(e => ({ error: e.response?.data?.error }))
       if (!r?.success) return vm.toast(r?.error || 'Erro ao receber.', 'error')
       vm.toast(r.message || 'Parcela recebida.', 'success')
@@ -413,18 +417,36 @@
       const vm = this._vm
       const p = (this._parcelas || []).find(x => Number(x.id) === Number(parcelaId))
       if (!p) return
-      const txt = await window.VM.vmPrompt(`Entraram ${money(p.valor)} na parcela ${Number(p.numero_parcela)}. Qual era o valor original dela (com a correção do mês)? A diferença vira uma nova parcela a receber no mês seguinte — a receita já lançada não muda.`,
+      const txt = await window.VM.vmPrompt(`Entraram ${money(p.valor)} na parcela ${Number(p.numero_parcela)}. Qual era o valor original dela (com a correção do mês)? A diferença vira uma parcela a mais no contrato, em aberto (sem data) — a receita já lançada não muda.`,
         { titulo: 'Recebimento parcial', tipo: 'number', min: 0, step: '0.01', sufixo: 'R$', icone: '🧩', textoBotao: 'Ver como fica' })
       if (txt === null) return
       const valor_original = parseFloat(txt)
       if (!(valor_original > Number(p.valor))) return vm.toast(`O valor original precisa ser maior que ${money(p.valor)}.`, 'error')
       const sim = await vm.api('POST', `antecipacao/recebimentos/parcelas/${parcelaId}/parcial`, { valor_original, simular: true }).catch(e => ({ error: e.response?.data?.error }))
       if (!sim?.simular) return vm.toast(sim?.error || 'Não foi possível calcular.', 'error')
-      const ok = await vm.vmConfirm(`Parcela ${Number(p.numero_parcela)}: fica <b>${money(sim.recebida.valor)}</b> recebida.<br>Nova parcela: <b>${money(sim.saldo.valor)}</b> para <b>${dfmt(sim.saldo.data_prevista)}</b> (mínimo do contrato dela: ${money(sim.saldo.valor_previsto)}).`,
+      const ok = await vm.vmConfirm(`Parcela ${Number(p.numero_parcela)}: fica <b>${money(sim.recebida.valor)}</b> recebida.<br>Nova parcela <b>${Number(sim.saldo.numero_parcela)}</b>: <b>${money(sim.saldo.valor)}</b>, em aberto (sem data).<br>Total de parcelas: ${Number(sim.total_parcelas.antes)} → <b>${Number(sim.total_parcelas.depois)}</b>.`,
         { titulo: 'Criar o saldo?', textoBotao: 'Criar parcela', corBotao: '#3DDC84', icone: '🧩' })
       if (!ok) return
       const r = await vm.api('POST', `antecipacao/recebimentos/parcelas/${parcelaId}/parcial`, { valor_original }).catch(e => ({ error: e.response?.data?.error }))
       if (!r?.success) return vm.toast(r?.error || 'Não foi possível criar o saldo.', 'error')
+      vm.toast(r.message, 'success')
+      this._silentReload()
+      this.verParcelas(recId, null, 'pendentes')
+    },
+    // Saldo criado antes de ficar "em aberto": tira a data e dá número próprio.
+    async saldoEmAberto(recId, parcelaId) {
+      const vm = this._vm
+      const url = `antecipacao/recebimentos/parcelas/${Number(parcelaId)}/saldo-em-aberto`
+      const sim = await vm.api('POST', url, { simular: true }).catch(e => ({ error: e.response?.data?.error }))
+      if (!sim?.simular) return vm.toast(sim?.error || 'Não foi possível calcular.', 'error')
+      const a = sim.antes, d = sim.depois
+      const ok = await vm.vmConfirm(`Saldo de <b>${money(sim.valor)}</b>:<br>` +
+        `Antes: parcela ${Number(a.numero_parcela)} de ${Number(a.total_parcelas)}, ${a.data_prevista ? 'prevista para ' + dfmt(a.data_prevista) : 'sem data'}.<br>` +
+        `Depois: <b>parcela ${Number(d.numero_parcela)} de ${Number(d.total_parcelas)}, em aberto (sem data)</b>.`,
+        { titulo: 'Deixar o saldo em aberto?', textoBotao: 'Confirmar', corBotao: '#3DDC84', icone: '🧩' })
+      if (!ok) return
+      const r = await vm.api('POST', url, {}).catch(e => ({ error: e.response?.data?.error }))
+      if (!r?.success) return vm.toast(r?.error || 'Não foi possível ajustar.', 'error')
       vm.toast(r.message, 'success')
       this._silentReload()
       this.verParcelas(recId, null, 'pendentes')

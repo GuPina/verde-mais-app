@@ -23339,7 +23339,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
       document.getElementById('lista-parcelas-rec').innerHTML = `
         <div style="display:flex;flex-direction:column;gap:8px;">
           ${parcelas.map(p => {
-            const atrasada = p.status === 'pendente' && p.data_prevista < hoje
+            const atrasada = p.status === 'pendente' && !!p.data_prevista && p.data_prevista < hoje
             const cor = p.status === 'recebida' ? '#10B981' : atrasada ? '#F43F5E' : '#818CF8'
             return `
               <div style="display:flex;align-items:center;gap:12px;padding:12px 14px;background:rgba(255,255,255,0.02);border-radius:10px;border:1px solid ${cor}22;">
@@ -23352,7 +23352,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
                   <div style="font-size:0.73rem;color:#64748B;margin-top:2px;">
                     ${p.status === 'recebida' && p.data_recebimento
                       ? `✅ Recebido em ${new Date(p.data_recebimento+'T12:00:00').toLocaleDateString('pt-BR')}${p.observacoes ? ` · ${vmEsc(p.observacoes)}` : ''}`
-                      : `📅 Previsto: ${new Date(p.data_prevista+'T12:00:00').toLocaleDateString('pt-BR')}${atrasada?' ⚠️ Atrasada':''}`}
+                      : (p.data_prevista ? `📅 Previsto: ${new Date(p.data_prevista+'T12:00:00').toLocaleDateString('pt-BR')}${atrasada?' ⚠️ Atrasada':''}` : '📅 Em aberto (sem data)')}
                   </div>
                 </div>
                 ${p.status === 'pendente' ? `<button onclick="VM._marcarParcelaRecebida(${p.id},${id},${vmJs(titulo)},${p.valor})"

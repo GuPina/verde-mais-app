@@ -161,7 +161,7 @@
             ${f.em_atraso ? `<span class="tr-badge tr-badge--atraso">${f.em_atraso} atrasada${f.em_atraso > 1 ? 's' : ''}</span>` : '<span class="tr-badge">parcelado</span>'}
           </div>
           <div class="tr-card__val is-pos">${money(f.valor_mensal)}</div>
-          <div class="tr-card__hint"><i class="fas fa-calendar-check"></i> ${f.proxima ? `próxima: parcela ${f.proxima.numero} em ${dfmt(f.proxima.data)}` : ''} · falta ${money(f.total_a_receber)}</div>
+          <div class="tr-card__hint"><i class="fas fa-calendar-check"></i> ${f.proxima ? `próxima: parcela ${f.proxima.numero}${f.proxima.data ? ` em ${dfmt(f.proxima.data)}` : ' (em aberto)'}` : ''} · falta ${money(f.total_a_receber)}</div>
           <div class="tr-card__actions" onclick="event.stopPropagation()">
             <button class="td-button" onclick="VM.navigate('recebimentos-parcelados')"><i class="fas fa-hand-holding-dollar"></i> Abrir em Parcelamentos recebidos</button>
           </div>
@@ -177,8 +177,8 @@
       this._rcbAba = aba || 'proximas'
       const passadas = f.passadas.map(p => `<li class="rp-linha tl-linha is-ok"><span class="tl-mes">${MES_ABREV[Number(p.data.slice(5, 7)) - 1]}/${p.data.slice(0, 4)}</span>
           <span class="rp-corpo"><strong>${money(p.valor)}</strong><small class="tl-estado is-ok">parcela ${p.numero} recebida em ${dfmt(p.data)}${p.correcao > 0 ? ` · <b class="is-verde">+${money(p.correcao)} de correção</b>` : ''}</small></span></li>`).join('')
-      const proximas = f.proximas.map(p => `<li class="rp-linha tl-linha ${p.atrasada ? 'is-falta' : 'is-prev'}"><span class="tl-mes">${MES_ABREV[Number(p.data.slice(5, 7)) - 1]}/${p.data.slice(0, 4)}</span>
-          <span class="rp-corpo"><strong>${money(p.valor)}</strong><small class="tl-estado ${p.atrasada ? 'is-falta' : 'is-pend'}">parcela ${p.numero} · ${p.atrasada ? 'atrasada desde' : 'prevista para'} ${dfmt(p.data)}</small></span></li>`).join('')
+      const proximas = f.proximas.map(p => `<li class="rp-linha tl-linha ${p.atrasada ? 'is-falta' : 'is-prev'}"><span class="tl-mes">${p.data ? `${MES_ABREV[Number(p.data.slice(5, 7)) - 1]}/${p.data.slice(0, 4)}` : 'sem data'}</span>
+          <span class="rp-corpo"><strong>${money(p.valor)}</strong><small class="tl-estado ${p.atrasada ? 'is-falta' : 'is-pend'}">parcela ${p.numero} · ${!p.data ? 'em aberto' : p.atrasada ? 'atrasada desde ' + dfmt(p.data) : 'prevista para ' + dfmt(p.data)}</small></span></li>`).join('')
       const aba2 = (k, rot, n) => `<button class="rp-aba${this._rcbAba === k ? ' is-ativa' : ''}" onclick="VMTerminalRecorrencias.verRecebimento(${i}, '${k}')">${rot} <b>${n}</b></button>`
       this._vm.showModal(`<div class="rp-modal tl-modal">
         <header class="rp-cab"><div>

@@ -174,7 +174,7 @@ export interface ParcelaLinha {
   numero_parcela: number
   valor: number
   valor_previsto?: number | null
-  data_prevista: string
+  data_prevista: string | null
   data_recebimento?: string | null
   status?: string | null
 }
@@ -187,14 +187,16 @@ export interface FluxoRecebimento {
   recebidas: number
   pendentes: number
   em_atraso: number
-  proxima: { numero: number; data: string; valor: number } | null
+  proxima: { numero: number; data: string | null; valor: number } | null
   ultima_data: string | null
   /** O que entra num mês típico daqui pra frente: a próxima parcela. */
   valor_mensal: number
   /** Soma das parcelas a receber por mês (YYYY-MM). */
   por_mes: Record<string, number>
+  /** Soma das parcelas a receber ainda sem data (saldo de recebimento parcial). */
+  sem_data: number
   passadas: Array<{ numero: number; data: string; valor: number; previsto: number; correcao: number }>
-  proximas: Array<{ numero: number; data: string; valor: number; atrasada: boolean }>
+  proximas: Array<{ numero: number; data: string | null; valor: number; atrasada: boolean }>
   total_recebido: number
   total_a_receber: number
 }
@@ -210,28 +212,35 @@ export function fluxoRecebimento(
     .sort((a, b) => ymd(b.data_recebimento || b.data_prevista).localeCompare(ymd(a.data_recebimento || a.data_prevista)))
   const pend = vivas.filter(p => p.status !== 'recebida').sort((a, b) => a.numero_parcela - b.numero_parcela || a.id - b.id)
   const por_mes: Record<string, number> = {}
+  let sem_data = 0
   for (const p of pend) {
     const k = ymd(p.data_prevista).slice(0, 7)
+    if (!k) { sem_data = cent(sem_data + Number(p.valor)); continue }
     por_mes[k] = cent((por_mes[k] || 0) + Number(p.valor))
   }
-  const prox = pend[0]
-  // Um saldo de recebimento parcial repete o número da parcela: o contrato
-  // continua tendo 34, e a parcela 5 só conta como recebida quando o saldo dela entrar.
+  // A próxima é a primeira COM data; o saldo de um recebimento parcial fica em
+  // aberto (sem data) e não é "a próxima" nem pode estar "atrasado".
+  const comData = pend.filter(p => ymd(p.data_prevista))
+  const prox = comData[0] || pend[0]
+  const atrasada = (p: ParcelaLinha) => !!ymd(p.data_prevista) && ymd(p.data_prevista) < hoje
+  // Saldo criado antes de 0021 repetia o número da parcela de origem; os novos
+  // ganham número próprio. Contar números distintos serve aos dois casos.
   const numeros = new Set(vivas.map(p => p.numero_parcela))
   const comPendencia = new Set(pend.map(p => p.numero_parcela))
   return {
     id: rec.id, descricao: rec.descricao, pagador: rec.pagador ?? null,
     total_parcelas: numeros.size, recebidas: [...numeros].filter(n => !comPendencia.has(n)).length, pendentes: pend.length,
-    em_atraso: pend.filter(p => ymd(p.data_prevista) < hoje).length,
-    proxima: prox ? { numero: prox.numero_parcela, data: ymd(prox.data_prevista), valor: cent(prox.valor) } : null,
-    ultima_data: pend.length ? ymd(pend[pend.length - 1].data_prevista) : null,
+    em_atraso: pend.filter(atrasada).length,
+    proxima: prox ? { numero: prox.numero_parcela, data: ymd(prox.data_prevista) || null, valor: cent(prox.valor) } : null,
+    ultima_data: comData.length ? ymd(comData[comData.length - 1].data_prevista) : null,
     valor_mensal: prox ? cent(prox.valor) : 0,
     por_mes,
+    sem_data,
     passadas: recebidas.map(p => {
       const previsto = cent(p.valor_previsto ?? p.valor)
       return { numero: p.numero_parcela, data: ymd(p.data_recebimento || p.data_prevista), valor: cent(p.valor), previsto, correcao: cent(Number(p.valor) - previsto) }
     }),
-    proximas: pend.map(p => ({ numero: p.numero_parcela, data: ymd(p.data_prevista), valor: cent(p.valor), atrasada: ymd(p.data_prevista) < hoje })),
+    proximas: pend.map(p => ({ numero: p.numero_parcela, data: ymd(p.data_prevista) || null, valor: cent(p.valor), atrasada: atrasada(p) })),
     total_recebido: cent(recebidas.reduce((s, p) => s + Number(p.valor), 0)),
     total_a_receber: cent(pend.reduce((s, p) => s + Number(p.valor), 0)),
   }

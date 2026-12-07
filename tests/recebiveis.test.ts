@@ -167,15 +167,31 @@ test('parcial acima do mínimo: o saldo é só correção; pagou tudo: não há 
   assert.equal(dividirParcial({ previsto: 1147.33, original: 0, pago: 500 }), null)
 })
 
-test('saldo repete o número da parcela, mas o contrato continua tendo 34', () => {
+test('saldo vira uma parcela a mais (35), sem data: não atrasa e não é a próxima', () => {
   const ps = restituicaoCooperativa([1147.33, 1147.33, 1160.00, 1221.63]).map((p: any, i: number) => ({
     id: i + 1, numero_parcela: p.numero_parcela, valor: p.valor, valor_previsto: p.valor_previsto, status: p.status,
     data_prevista: `2027-${String((i % 12) + 1).padStart(2, '0')}-15`,
   }))
   ps[4] = { ...ps[4], valor: 536.02, valor_previsto: 536.02, status: 'recebida' }
-  ps.push({ id: 99, numero_parcela: 5, valor: 657.70, valor_previsto: 611.31, status: 'pendente', data_prevista: '2027-06-15' } as any)
+  ps.push({ id: 99, numero_parcela: 35, valor: 657.70, valor_previsto: 611.31, status: 'pendente', data_prevista: null } as any)
+  const f = fluxoRecebimento({ id: 1, descricao: 'R' }, ps as any, '2026-12-01')
+  assert.equal(f.total_parcelas, 35)
+  assert.equal(f.recebidas, 5)
+  assert.equal(f.em_atraso, 0, 'saldo sem data contado como atrasado')
+  assert.equal(f.proxima?.numero, 6, 'a próxima é a primeira com data')
+  assert.equal(f.sem_data, 657.7)
+  assert.ok(!Object.keys(f.por_mes).includes(''), 'mês vazio em por_mes')
+  assert.equal(f.proximas.find(p => p.numero === 35)?.data, null)
+})
+
+test('saldo antigo (mesmo número da parcela) continua contando certo', () => {
+  const ps = restituicaoCooperativa([1147.33, 1147.33, 1160.00, 1221.63]).map((p: any, i: number) => ({
+    id: i + 1, numero_parcela: p.numero_parcela, valor: p.valor, valor_previsto: p.valor_previsto, status: p.status,
+    data_prevista: `2027-${String((i % 12) + 1).padStart(2, '0')}-15`,
+  }))
+  ps[4] = { ...ps[4], valor: 536.02, valor_previsto: 536.02, status: 'recebida' }
+  ps.push({ id: 99, numero_parcela: 5, valor: 657.70, valor_previsto: 611.31, status: 'pendente', data_prevista: '2026-10-15' } as any)
   const f = fluxoRecebimento({ id: 1, descricao: 'R' }, ps as any, '2026-12-01')
   assert.equal(f.total_parcelas, 34)
-  assert.equal(f.recebidas, 4, 'a parcela 5 só conta como recebida quando o saldo dela entrar')
-  assert.deepEqual(f.proxima, { numero: 5, data: '2027-06-15', valor: 657.7 })
+  assert.equal(f.recebidas, 4)
 })

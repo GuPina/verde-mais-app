@@ -672,7 +672,7 @@ test('recorrências: lançar o ano de 2027 inteiro de uma vez, sem duplicar e pa
   assert.deepEqual(fim.body.criados.map(c => c.mes), ['2028-01', '2028-02', '2028-03'])
 })
 
-test('recebimento parcial: o restante vira parcela; e a parcela antiga recebida a menos ganha o saldo depois', async () => {
+test('recebimento parcial: o restante vira uma parcela a mais, sem data; e a parcela antiga recebida a menos ganha o saldo depois', async () => {
   const rec = await api('POST', 'antecipacao/recebimentos', {
     descricao: 'Restituição Parcial E2E', valor_total: 11473.3, numero_parcelas: 10, valor_parcela: 1147.33,
     data_inicio: '2026-07-15', tipo: 'contrato',
@@ -683,18 +683,24 @@ test('recebimento parcial: o restante vira parcela; e a parcela antiga recebida 
 
   // Hoje: valor original 1.193,72, entraram 536,02.
   const r1 = await api('PATCH', `antecipacao/recebimentos/parcelas/${ps[0].id}/receber`, {
-    valor_real: 536.02, valor_original: 1193.72, data_recebimento: '2026-07-15', data_saldo: '2026-08-20',
+    valor_real: 536.02, valor_original: 1193.72, data_recebimento: '2026-07-15',
   })
   assert.equal(r1.status, 200, JSON.stringify(r1.body))
   assert.deepEqual(
     { valor: r1.body.saldo.valor, previsto: r1.body.saldo.valor_previsto, data: r1.body.saldo.data_prevista, n: r1.body.saldo.numero_parcela },
-    { valor: 657.7, previsto: 611.31, data: '2026-08-20', n: 1 })
+    { valor: 657.7, previsto: 611.31, data: null, n: 11 })
   let d = (await api('GET', `antecipacao/recebimentos/${id}/parcelas`)).body
   assert.equal(d.parcelas.length, 11)
+  assert.equal(Number(d.recebimento.numero_parcelas), 11, 'o total de parcelas não subiu')
   assert.equal(d.correcao.contratado, 11473.3, 'o contratado mudou')
   assert.deepEqual(d.correcao.abaixo_do_minimo, [])
   const saldo = d.parcelas.find(p => p.saldo_de === ps[0].id)
-  assert.equal(d.parcelas[1].id, saldo.id, 'o saldo não ficou logo depois da parcela dele')
+  assert.equal(d.parcelas[10].id, saldo.id, 'o saldo não virou a última parcela')
+  assert.equal(saldo.data_prevista, null)
+  // Sem data não é atrasada nem "a próxima".
+  let f = (await api('GET', 'recorrencias')).body.recebimentos.find(x => x.id === id)
+  assert.equal(f.total_parcelas, 11)
+  assert.ok(f.proximas.some(p => p.numero === 11 && p.data === null && !p.atrasada))
   // O saldo entra com a correção do mês.
   await api('PATCH', `antecipacao/recebimentos/parcelas/${saldo.id}/receber`, { valor_real: 657.7, data_recebimento: '2026-08-20' })
   d = (await api('GET', `antecipacao/recebimentos/${id}/parcelas`)).body
@@ -705,7 +711,9 @@ test('recebimento parcial: o restante vira parcela; e a parcela antiga recebida 
   await api('PATCH', `antecipacao/recebimentos/parcelas/${ps[0].id}/receber`, { valor_real: 536.02, data_recebimento: '2026-08-15' })
   const sim = await api('POST', `antecipacao/recebimentos/parcelas/${ps[0].id}/parcial`, { valor_original: 1193.72, simular: true })
   assert.equal(sim.body.saldo.valor, 657.7)
-  assert.equal(sim.body.saldo.data_prevista, '2026-09-15')
+  assert.equal(sim.body.saldo.data_prevista, null)
+  assert.equal(sim.body.saldo.numero_parcela, 12)
+  assert.deepEqual(sim.body.total_parcelas, { antes: 11, depois: 12 })
   assert.equal((await api('GET', `antecipacao/recebimentos/${id}/parcelas`)).body.parcelas.length, 11, 'simular gravou')
   const fx = await api('POST', `antecipacao/recebimentos/parcelas/${ps[0].id}/parcial`, { valor_original: 1193.72 })
   assert.equal(fx.status, 200, JSON.stringify(fx.body))
@@ -718,9 +726,24 @@ test('recebimento parcial: o restante vira parcela; e a parcela antiga recebida 
   // A receita lançada não muda: continua 536,02.
   const rcs = lista((await api('GET', 'receitas?mes=8&ano=2026&limit=200')).body.receitas ?? (await api('GET', 'receitas?mes=8&ano=2026&limit=200')).body)
   assert.ok(rcs.some(r => /Parcial E2E — Parcela 2/.test(r.descricao) && Number(r.valor) === 536.02), JSON.stringify(rcs.map(r => [r.descricao, r.valor]).slice(0, 8)))
-  // Nas Recorrências o contrato continua com 10 parcelas.
-  const f = (await api('GET', 'recorrencias')).body.recebimentos.find(x => x.id === id)
-  assert.equal(f.total_parcelas, 10)
+  // Cada saldo somou uma parcela ao contrato: 10 + 2.
+  f = (await api('GET', 'recorrencias')).body.recebimentos.find(x => x.id === id)
+  assert.equal(f.total_parcelas, 12)
+
+  // Saldo com data (criado antes, ou informado à mão): "deixar em aberto" tira a data.
+  const p3 = d.parcelas.find(p => p.numero_parcela === 3)
+  const r3 = await api('PATCH', `antecipacao/recebimentos/parcelas/${p3.id}/receber`, {
+    valor_real: 500, valor_original: 1147.33, data_recebimento: '2026-09-15', data_saldo: '2026-10-20' })
+  assert.equal(r3.body.saldo.data_prevista, '2026-10-20')
+  const ab = `antecipacao/recebimentos/parcelas/${r3.body.saldo.id}/saldo-em-aberto`
+  const s3 = await api('POST', ab, { simular: true })
+  assert.equal(s3.body.antes.data_prevista, '2026-10-20')
+  assert.equal(s3.body.depois.data_prevista, null)
+  assert.equal(s3.body.depois.numero_parcela, 13)
+  assert.equal((await api('POST', ab, {})).status, 200)
+  d = (await api('GET', `antecipacao/recebimentos/${id}/parcelas`)).body
+  assert.equal(d.parcelas.find(p => p.id === r3.body.saldo.id).data_prevista, null)
+  assert.equal(Number(d.recebimento.numero_parcelas), 13)
 })
 
 test('vínculo em coluna: editar a observação da parcela não solta ela do financiamento', async () => {
