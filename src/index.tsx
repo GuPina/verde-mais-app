@@ -712,6 +712,8 @@ function appShell() {
   <script src="${ativo('/static/terminal-actions.js')}"></script>
   <script src="${ativo('/static/terminal-nav.js')}"></script>
   <script src="${ativo('/static/terminal-pendencias.js')}"></script>
+  <script src="${ativo('/static/terminal-proxima-acao.js')}"></script>
+  <script src="${ativo('/static/terminal-cmd.js')}"></script>
   <script src="${ativo('/static/terminal-auth.js')}"></script>
   <script src="${ativo('/static/terminal-dashboard.js')}"></script>
   <script src="${ativo('/static/terminal-onboarding.js')}"></script>

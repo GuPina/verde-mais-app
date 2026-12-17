@@ -1376,6 +1376,7 @@ const VM = {
               </div>
             </div>
             <div style="display:flex;align-items:center;gap:12px;">
+              ${window.VMCmd?.topbarHtml?.() || ''}
               <div style="font-size:0.8rem;color:var(--terminal-ink-soft);" id="topbar-date"></div>
               <!-- Bell de alertas de cartão -->
               <button onclick="VM.navigate('alertas-cartao')" id="btn-bell-alertas"
@@ -4556,8 +4557,7 @@ const VM = {
     const hoje = window.VMPendencias?.hojeISO?.() || new Date().toISOString().split('T')[0]
     // Conta de mês anterior (vinda das pendências do passado): a data sugerida é o
     // vencimento original, para não somá-la nos gastos deste mês.
-    const pend = window.VMPendencias?.get?.()?.despesas?.find(d => String(d.id) === String(id))
-    const sugerida = String(pend?.data_pagamento_sugerida || '').slice(0, 10) || hoje
+    const sugerida = window.VMPendencias?.sugeridaParaDespesa?.(id) || hoje
     document.getElementById('modal-container').innerHTML = `
       <div class="modal-overlay" onclick="VM.closeModal(event)">
         <div class="modal" style="max-width:400px;">
@@ -4571,8 +4571,8 @@ const VM = {
           <form id="pagar-despesa-form">
             <div class="form-group">
               <label class="form-label">Data de pagamento</label>
-              <input type="date" id="pagar-despesa-data" class="form-input" value="${sugerida}" max="${hoje}" required>
-              ${sugerida !== hoje ? `<p class="ds-micro" style="margin-top:6px;">Usamos a data de vencimento original (${window.VMPendencias.fmtData(sugerida)}) como padrão para não somar uma conta antiga nos seus gastos deste mês. Se você pagou hoje ou em outro dia, basta ajustar a data acima. <a href="#" data-action="baixa-usar-hoje">Usar hoje</a></p>` : ''}
+              <input type="date" id="pagar-despesa-data" class="form-input" value="${vmEsc(sugerida)}" max="${vmEsc(hoje)}" required>
+              ${sugerida !== hoje ? `<p class="ds-micro" style="margin-top:6px;">Usamos a data de vencimento original (${vmEsc(window.VMPendencias.fmtData(sugerida))}) como padrão para não somar uma conta antiga nos seus gastos deste mês. Se você pagou hoje ou em outro dia, basta ajustar a data acima. <a href="#" data-action="baixa-usar-hoje">Usar hoje</a></p>` : ''}
             </div>
             <div style="display:flex;gap:10px;margin-top:16px;">
               <button type="button" onclick="VM.closeModal()" class="btn-secondary" style="flex:1;justify-content:center;">Cancelar</button>

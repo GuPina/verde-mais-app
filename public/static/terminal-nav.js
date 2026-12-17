@@ -169,9 +169,11 @@
   function rodapeHtml(usuario, cor, iniciais) {
     const it = ITENS.perfil
     const nome = (usuario?.nome || 'Usuário').split(' ')[0]
+    // Cor só aceita hex (#abc ou #aabbcc); qualquer outra coisa cai no verde padrão.
+    const corSegura = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(String(cor || '').trim()) ? String(cor).trim() : '#3DDC84'
     return `<a class="sidebar-user nav-item" id="nav-perfil" href="/app/perfil" data-action="nav-go" data-route="perfil">
       <div style="display:flex;align-items:center;gap:10px;width:100%;">
-        <div style="width:36px;height:36px;background:${esc(cor)};border-radius:10px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:0.9rem;flex-shrink:0;">${esc(iniciais)}</div>
+        <div style="width:36px;height:36px;background:${corSegura};border-radius:10px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:0.9rem;flex-shrink:0;">${esc(iniciais)}</div>
         <div style="flex:1;min-width:0;">
           <div style="font-size:0.85rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(nome)}</div>
           <div style="font-size:0.72rem;color:var(--terminal-ink-soft);">${esc(usuario?.plano || 'Free')} · ${esc(it.label)}</div>
