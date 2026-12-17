@@ -573,6 +573,20 @@
     'ct-excluir-item': (el) => T().excluirItem(num(el.dataset.chargeId)),
   })
 
+  // A pílula "vencida" é um span com role=button dentro do botão do cartão: Enter e
+  // Espaço no span não geram clique sozinhos. Um único ouvinte cobre os dois casos.
+  if (!window.__ctKeyBound) {
+    window.__ctKeyBound = true
+    document.addEventListener('keydown', (ev) => {
+      if (ev.key !== 'Enter' && ev.key !== ' ') return
+      const alvo = ev.target
+      if (!alvo || !alvo.matches || !alvo.matches('.ct-tile__vencida')) return
+      ev.preventDefault()
+      ev.stopPropagation()
+      T().abrirVencida(num(alvo.dataset.id), num(alvo.dataset.mes), num(alvo.dataset.ano))
+    }, true)
+  }
+
   Object.assign(window.VMTerminalCartoes, {
     /**
      * Paga todos os lançamentos pendentes da fatura aberta.

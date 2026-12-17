@@ -57,7 +57,8 @@
         return void (content.innerHTML = this._shell(`
           ${this._semDados(sc, d)}
           ${this._alertas(d)}
-        `))
+          <div id="pa-diag"></div>
+        `), window.VMProximaAcao?.pintarDiagnostico())
       }
 
       content.innerHTML = this._shell(`
@@ -66,8 +67,10 @@
         ${this._pilares(sc)}
         ${this._alertas(d)}
         ${this._recomendacoes(d, sc)}
+        <div id="pa-diag"></div>
         ${this._rodape(d)}
       `)
+      window.VMProximaAcao?.pintarDiagnostico()
     },
 
     // ── O quanto esta tela sabe de si mesma ──────────────────────────────────

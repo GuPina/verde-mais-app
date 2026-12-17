@@ -382,6 +382,8 @@
         // Pendências de meses anteriores: guarda para o selo do menu e a faixa.
         const pendencias = window.VMPendencias
         pendencias?.set(data.pendencias_passadas)
+        // Fila de próxima ação viável: se o backend ainda não mandou, cai no painel antigo.
+        const proximaAcao = window.VMProximaAcao?.cardHtml(data.proxima_acao_viavel) || ''
 
         content.innerHTML = `<div class="td-dashboard">
           <header class="td-dashboard__header">
@@ -470,10 +472,10 @@
             </section>
 
             <section class="td-content-grid td-content-grid--bottom">
-              <article class="td-panel td-panel--list">
+              ${proximaAcao || `<article class="td-panel td-panel--list">
                 <div class="td-panel__head"><div><span class="td-eyebrow">Prioridades</span><h2>Ações para hoje</h2></div><span class="td-chip">${recommendationCount} recomendaç${recommendationCount === 1 ? 'ão' : 'ões'}</span></div>
                 ${actionRows(data.acoes_para_hoje || [])}
-              </article>
+              </article>`}
               <article class="td-panel">
                 <div class="td-panel__head"><div><span class="td-eyebrow">Leitura do mês</span><h2>Despesas por categoria</h2></div><button onclick="VM.navigate('tags')">Tags & filtros</button></div>
                 ${categories(data.categorias_despesas || [], categoriesTotal)}

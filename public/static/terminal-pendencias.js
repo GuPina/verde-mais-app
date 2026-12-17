@@ -65,7 +65,17 @@
   }
   const get = () => (cache.dados && Date.now() - cache.ts < TTL ? cache.dados : null)
   const ultimo = () => cache.dados || vazio()
-  function invalidar() { cache = { dados: null, ts: 0 } }
+  /** Marca o cache como velho, mas guarda o último valor (selos e modais seguem lendo). */
+  function invalidar() { cache = { dados: cache.dados, ts: 0 } }
+
+  /**
+   * Data de pagamento sugerida para uma despesa vinda das pendências do passado.
+   * Lê o último valor conhecido (sem prazo de validade) e só devolve AAAA-MM-DD válido.
+   */
+  function sugeridaParaDespesa(id) {
+    const d = ultimo().despesas.find(x => String(x.id) === String(id))
+    return d ? iso10(d.data_pagamento_sugerida) || iso10(d.data_vencimento) : ''
+  }
 
   /**
    * Busca as pendências em segundo plano. Usa axios direto, não VM.api: o
@@ -81,7 +91,10 @@
       url: '/api/dashboard',
       timeout: 20000,
       headers: vm?._tokenLegado ? { Authorization: `Bearer ${vm._tokenLegado}`, 'X-VM-Cliente': 'web' } : {},
-    }).then(r => set(r.data?.pendencias_passadas))
+    }).then(r => {
+      window.VMProximaAcao?.set(r.data?.proxima_acao_viavel)
+      return set(r.data?.pendencias_passadas)
+    })
       .catch(() => cache.dados)
       .finally(() => { emVoo = null })
     return emVoo
@@ -170,7 +183,9 @@
     const pag = vm?.currentPage
     if (pag === 'cartoes' && window.VMTerminalCartoes?.reload) window.VMTerminalCartoes.reload()
     else if (pag) vm.navigate(pag)
-    setTimeout(() => carregar(true), 400)
+    // Dashboard e Despesas já rebuscam ao repintar (o Dashboard chama set()); nas demais
+    // telas o carregar() não forçado puxa o dado novo uma única vez.
+    if (pag !== 'dashboard') setTimeout(() => carregar(), 400)
   }
 
   // ── Modal de baixa (um item) ──────────────────────────────────────────────
@@ -340,6 +355,12 @@
     V().navigate('despesas')
   }
 
+  /** Atalho da busca global: abre Lançamentos já com o painel "Atrasadas" aberto. */
+  function verAtrasadas() {
+    painelAberto = true
+    V().navigate('despesas')
+  }
+
   // ── Despesas: chip "Atrasadas (N)" + painel ───────────────────────────────
   function painelHtml(p) {
     const faturas = p.faturas.map((f, i) => `<tr>
@@ -397,8 +418,8 @@
   // ── Ações ─────────────────────────────────────────────────────────────────
   window.VMPendencias = {
     set, get, invalidar, carregar, bannerHtml, atualizarBadges, pintarDespesas,
-    baixarFaturaAberta, abrirBaixa, abrirLista, darBaixaAgora, revisar, hojeISO, fmtData,
-    faturasVencidas: () => ultimo().faturas.length,
+    baixarFaturaAberta, abrirBaixa, abrirLista, darBaixaAgora, revisar, verAtrasadas, hojeISO, fmtData,
+    faturasVencidas: () => ultimo().faturas.length, sugeridaParaDespesa,
   }
 
   window.VMDS?.onAction({

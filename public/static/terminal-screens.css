@@ -2286,3 +2286,32 @@ span.fp-lanc__papel { color: var(--terminal-ink-soft); }
   .td-pendencias-banner__acoes { width: 100%; }
   .td-pendencias-banner__acoes .ds-btn { flex: 1 1 auto; justify-content: center; }
 }
+
+/* ══════════ Sua Próxima Ação (Dashboard e Diagnóstico) ══════════ */
+.pa-card .pa-main { display: flex; flex-direction: column; gap: 10px; padding: 4px 0 2px; }
+.pa-main__titulo { margin: 0; font: 650 17px/1.3 var(--terminal-font); color: var(--terminal-ink); }
+.pa-main__desc { margin: 0; font-size: 13px; line-height: 1.5; color: var(--terminal-ink-soft); }
+.pa-meta { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; color: var(--terminal-ink-soft); }
+.pa-meta b { color: var(--terminal-ink); font-weight: 600; }
+.pa-main__btns, .pa-row__btns { display: flex; flex-wrap: wrap; gap: var(--ds-2); }
+.pa-main__btns { margin-top: 4px; }
+.pa-more { margin-top: var(--ds-4); border-top: 1px solid var(--terminal-line); padding-top: var(--ds-3); }
+.pa-more > summary { cursor: pointer; font: 600 12px/1.4 var(--terminal-font); color: var(--terminal-ink-soft); padding: 4px 0; }
+.pa-more > summary:hover { color: var(--terminal-ink); }
+.pa-more > summary:focus-visible { outline: 2px solid var(--terminal-primary); outline-offset: 2px; }
+.pa-row { display: flex; flex-direction: column; gap: 8px; padding: var(--ds-3) 0; border-bottom: 1px solid var(--terminal-line); }
+.pa-row:last-child { border-bottom: 0; }
+.pa-row__txt { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.pa-row__txt strong { font: 600 13px/1.35 var(--terminal-font); color: var(--terminal-ink); }
+.pa-row__txt small { font-size: 12px; line-height: 1.45; color: var(--terminal-ink-soft); }
+.pa-link { padding: 0; margin-top: 6px; border: 0; background: none; cursor: pointer; font: 600 12px/1.4 var(--terminal-font);
+  color: var(--terminal-primary); text-decoration: underline; text-underline-offset: 3px; }
+.pa-diag { display: grid; gap: var(--ds-4); margin-top: var(--ds-4); }
+.pa-diag__nota { margin: 0 0 var(--ds-3); }
+.pa-grupo { padding: var(--ds-2) 0; }
+.pa-radar { display: grid; gap: var(--ds-3); }
+.pa-radar__item { display: flex; flex-direction: column; gap: var(--ds-3); }
+.pa-radar__nums { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--ds-3); margin: 0; }
+.pa-radar__nums div { display: flex; flex-direction: column; gap: 2px; }
+.pa-radar__nums dt { font-size: 11px; color: var(--terminal-ink-soft); }
+.pa-radar__nums dd { margin: 0; font-size: 14px; color: var(--terminal-ink); }

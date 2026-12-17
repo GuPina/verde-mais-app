@@ -638,3 +638,77 @@ a.sidebar-user.nav-item { display: block; margin: 0; padding: 14px 16px; min-hei
 @media (max-width: 768px) {
   .ds-subtabs { padding: 10px 14px 0; }
 }
+
+/* ══════════ Busca global (Ctrl+K) ══════════ */
+.ds-cmd-gatilho { display: inline-flex; align-items: center; gap: var(--ds-2); min-width: 240px; height: 34px;
+  padding: 0 var(--ds-3); border: 1px solid var(--terminal-line); border-radius: var(--terminal-radius-sm);
+  background: var(--ds-sunken); color: var(--terminal-ink-soft); font: 500 13px/1 var(--terminal-font); cursor: pointer;
+  transition: border-color 140ms ease, color 140ms ease; }
+.ds-cmd-gatilho:hover { color: var(--terminal-ink); border-color: var(--terminal-line-strong); }
+.ds-cmd-gatilho:focus-visible, .ds-novidades:focus-visible { outline: 2px solid var(--terminal-primary); outline-offset: 2px; }
+.ds-cmd-gatilho__txt { flex: 1; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ds-cmd-gatilho__kbd, .ds-cmd__kbd { padding: 2px 6px; border: 1px solid var(--terminal-line); border-radius: 5px;
+  background: var(--ds-panel); color: var(--terminal-ink-soft); font-size: 10px; line-height: 1.3; }
+
+.ds-cmd { position: fixed; inset: 0; z-index: 100000; display: flex; justify-content: center; align-items: flex-start;
+  padding: 12vh var(--ds-4) var(--ds-4); background: rgba(5, 8, 6, .72); backdrop-filter: blur(3px); }
+.ds-cmd__panel { width: min(640px, 100%); max-height: 76vh; display: flex; flex-direction: column; overflow: hidden;
+  border: 1px solid var(--terminal-line-strong, var(--terminal-line)); border-radius: var(--terminal-radius-lg, 14px);
+  background: var(--ds-panel); box-shadow: var(--ds-elev); }
+.ds-cmd__entrada { display: flex; align-items: center; gap: var(--ds-3); padding: var(--ds-3) var(--ds-4);
+  border-bottom: 1px solid var(--terminal-line); color: var(--terminal-ink-soft); }
+.ds-cmd__input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--terminal-ink);
+  font: 500 15px/1.4 var(--terminal-font); }
+.ds-cmd__input::placeholder { color: var(--terminal-ink-soft); }
+.ds-cmd__lista { overflow-y: auto; padding: var(--ds-2); }
+.ds-cmd__grupo { padding: var(--ds-2) 0; }
+.ds-cmd__titulo, .ds-cmd__sub { display: flex; align-items: center; gap: var(--ds-2); padding: 6px var(--ds-3);
+  font: 750 10px/1.2 var(--terminal-mono); letter-spacing: .12em; text-transform: uppercase; color: var(--terminal-ink-soft); }
+.ds-cmd__sub { letter-spacing: .06em; opacity: .85; }
+.ds-cmd__item { display: flex; align-items: center; gap: var(--ds-3); padding: 9px var(--ds-3);
+  border-radius: var(--terminal-radius-sm); cursor: pointer; color: var(--terminal-ink); }
+.ds-cmd__item.is-active, .ds-cmd__item:hover { background: color-mix(in srgb, var(--terminal-primary) 12%, transparent); }
+.ds-cmd__item.is-active .ds-cmd__ico { color: var(--terminal-primary); }
+.ds-cmd__ico { width: 18px; text-align: center; color: var(--terminal-ink-soft); font-size: 13px; }
+.ds-cmd__txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ds-cmd__txt strong { font: 600 13px/1.3 var(--terminal-font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ds-cmd__txt small { font-size: 11px; color: var(--terminal-ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ds-cmd__val { font-size: 12px; color: var(--terminal-ink-soft); }
+.ds-cmd__dica { margin: 0; padding: 6px var(--ds-3); font-size: 12px; color: var(--terminal-ink-soft); }
+.ds-cmd__rodape { padding: var(--ds-2) var(--ds-4); border-top: 1px solid var(--terminal-line); }
+.ds-cmd__spin { width: 11px; height: 11px; border: 2px solid var(--terminal-line); border-top-color: var(--terminal-primary);
+  border-radius: 50%; animation: ds-cmd-giro .7s linear infinite; }
+@keyframes ds-cmd-giro { to { transform: rotate(360deg); } }
+
+/* ══════════ Novidades (gaveta lateral) ══════════ */
+.ds-novidades { position: relative; }
+.ds-novidades__ponto { position: absolute; top: 5px; right: 5px; width: 6px; height: 6px; border-radius: 50%;
+  background: #3DDC84; box-shadow: 0 0 0 2px var(--ds-panel); }
+.ds-novidades__ponto[hidden] { display: none; }
+.ds-drawer { position: fixed; inset: 0; z-index: 100000; display: flex; justify-content: flex-end; background: rgba(5, 8, 6, .6); }
+.ds-drawer__panel { width: min(380px, 100vw); height: 100%; display: flex; flex-direction: column;
+  border-left: 1px solid var(--terminal-line); background: var(--ds-panel); box-shadow: var(--ds-elev);
+  animation: ds-drawer-entra 180ms cubic-bezier(.2, 0, .2, 1); }
+@keyframes ds-drawer-entra { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+.ds-drawer__head { display: flex; align-items: center; justify-content: space-between; gap: var(--ds-3);
+  padding: var(--ds-4) var(--ds-5); border-bottom: 1px solid var(--terminal-line); }
+.ds-drawer__head h2 { margin: 0; font: 650 16px/1.25 var(--terminal-font); color: var(--terminal-ink); }
+.ds-drawer__corpo { flex: 1; overflow-y: auto; padding: var(--ds-4) var(--ds-5); display: flex; flex-direction: column; gap: var(--ds-4); }
+.ds-drawer__item { padding-bottom: var(--ds-4); border-bottom: 1px solid var(--terminal-line); }
+.ds-drawer__item:last-child { border-bottom: 0; }
+.ds-drawer__meta { display: flex; align-items: center; gap: var(--ds-2); margin-bottom: var(--ds-2);
+  font-size: 11px; color: var(--terminal-ink-soft); }
+.ds-drawer__item h3 { margin: 0 0 var(--ds-2); font: 650 14px/1.3 var(--terminal-font); color: var(--terminal-ink); }
+.ds-drawer__item p { margin: 0 0 6px; font-size: 12.5px; line-height: 1.5; color: var(--terminal-ink-soft); }
+.ds-drawer__item p b { color: var(--terminal-ink); font-weight: 600; }
+.ds-drawer__item .ds-btn { margin-top: var(--ds-2); }
+
+@media (max-width: 768px) {
+  .ds-cmd-gatilho { min-width: 0; width: 34px; padding: 0; justify-content: center; }
+  .ds-cmd-gatilho__txt, .ds-cmd-gatilho__kbd { display: none; }
+  .ds-cmd { padding-top: 6vh; }
+  .ds-cmd__kbd { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ds-drawer__panel, .ds-cmd__spin { animation: none; }
+}
