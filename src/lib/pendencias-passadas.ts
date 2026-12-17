@@ -241,7 +241,7 @@ export async function buscarPendenciasPassadas(
     db.prepare(
       `SELECT d.id, d.descricao, d.categoria, d.valor,
               COALESCE(d.vencimento, d.data) AS data_vencimento,
-              d.parcelado, d.parcela_atual, d.total_parcelas
+              d.parcelado, d.parcela_atual, d.numero_parcelas AS total_parcelas
        FROM despesas d
        WHERE d.user_id = ?
          AND d.status = 'pendente'
