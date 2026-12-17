@@ -360,6 +360,18 @@ function carregarAdminJsEmSandbox() {
   return { sandbox, elementos, bodyChildren }
 }
 
+function contemHandlerNaoEscapadoEmTag(html: string): boolean {
+  // Inspeciona apenas tags HTML reais (<...>), ignorando texto já escapado (&lt;...&gt;).
+  // Dentro de cada tag, remove valores entre aspas já fechadas para não acusar falso-positivo
+  // em atributos seguros como title="&lt;img src=x onerror=alert(1)&gt;".
+  const tags = html.match(/<[a-z][^>]*>/gi) || []
+  for (const tag of tags) {
+    const semValoresAspas = tag.replace(/"[^"]*"|'[^']*'/g, '""')
+    if (/\bon(?:error|load|mouseover)\s*=/i.test(semValoresAspas)) return true
+  }
+  return false
+}
+
 test('[Frente 1 / XSS] admin.js: renderUsersTable e openPlanModal escapam payload HTML em nome e email',
   { skip: VALIDAR_FRENTE1 ? false : MOTIVO_SKIP_F1 }, () => {
     const { sandbox, elementos, bodyChildren } = carregarAdminJsEmSandbox()
@@ -383,8 +395,8 @@ test('[Frente 1 / XSS] admin.js: renderUsersTable e openPlanModal escapam payloa
     assert.doesNotMatch(htmlTabela, /<img\b/i, 'tag <img> não escapada na tabela de usuários')
     assert.doesNotMatch(htmlTabela, /<script\b/i, 'tag <script> não escapada na tabela de usuários')
     assert.doesNotMatch(htmlTabela, /<svg\b/i, 'tag <svg> não escapada na tabela de usuários')
-    assert.doesNotMatch(htmlTabela, /onerror\s*=/i, 'handler onerror vazou sem escape')
-    assert.doesNotMatch(htmlTabela, /onload\s*=/i, 'handler onload vazou sem escape')
+    assert.equal(contemHandlerNaoEscapadoEmTag(htmlTabela), false, 'handler inline (onerror/onload/onmouseover) vazou em tag HTML da tabela')
+    assert.match(htmlTabela, /&lt;img\b/i, 'payload HTML deve permanecer escapado (&lt;img...) na tabela')
 
     if (typeof sandbox.openPlanModal === 'function') {
       sandbox.openPlanModal(99, payloadNome, 'free', 'all-users-body')
@@ -392,7 +404,8 @@ test('[Frente 1 / XSS] admin.js: renderUsersTable e openPlanModal escapam payloa
       const htmlModal = String(modal?.innerHTML || '')
       assert.doesNotMatch(htmlModal, /<img\b/i, 'tag <img> não escapada no modal de plano')
       assert.doesNotMatch(htmlModal, /<script\b/i, 'tag <script> não escapada no modal de plano')
-      assert.doesNotMatch(htmlModal, /onerror\s*=/i, 'handler onerror vazou no modal de plano')
+      assert.equal(contemHandlerNaoEscapadoEmTag(htmlModal), false, 'handler inline vazou em tag HTML no modal de plano')
+      assert.match(htmlModal, /&lt;img\b/i, 'payload HTML deve permanecer escapado (&lt;img...) no modal de plano')
     }
   })
 
@@ -401,10 +414,12 @@ test('[Frente 1 / XSS] admin.js: formatCell escapa HTML inclusive em textos com 
     const { sandbox } = carregarAdminJsEmSandbox()
     const curto = sandbox.formatCell('<script>alert(1)</script>')
     assert.doesNotMatch(curto, /<script\b/i)
+    assert.match(curto, /&lt;script&gt;/i)
 
     const longo = sandbox.formatCell('<img src=x onerror=alert(1)>' + 'A'.repeat(80))
     assert.doesNotMatch(longo, /<img\b/i, 'formatCell truncou >60 chars sem escapar HTML')
-    assert.doesNotMatch(longo, /onerror\s*=/i)
+    assert.equal(contemHandlerNaoEscapadoEmTag(longo), false, 'handler onerror vazou em tag HTML no formatCell >60 chars')
+    assert.match(longo, /&lt;img\b/i, 'formatCell deve preservar payload escapado (&lt;img...)')
   })
 
 test('[Frente 1 / Rate limit] ipDoCliente: ignora CF-Connecting-IP forjado e não cai em spoof no 1º IP de X-Forwarded-For',
