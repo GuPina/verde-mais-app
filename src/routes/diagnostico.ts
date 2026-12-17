@@ -1,4 +1,7 @@
-import { mesBR } from '../lib/hoje'
+import { hojeBR, mesBR } from '../lib/hoje'
+import { buscarPendenciasPassadas, diasEntreIso } from '../lib/pendencias-passadas'
+import { montarFilaProximaAcao } from '../lib/proxima-acao'
+import { filtroSemAporte } from '../lib/competencia'
 /**
  * VerdeMais — Diagnóstico
  * ============================================================================
@@ -280,6 +283,85 @@ diagnostico.get('/', requireAuth, async (c) => {
     historico = []
   }
 
+  // ── Fila Única de Próxima Ação Viável (4 níveis, mesma regra do Dashboard) ──
+  const hoje = hojeBR()
+  const [pendenciasPassadas, proxVencRes, metasAtivasRes] = await Promise.all([
+    buscarPendenciasPassadas(db, user.id).catch(() => ({
+      hoje, total_itens: 0, valor_total: 0, faturas: [], despesas: [],
+    })),
+    db.prepare(
+      `SELECT id, descricao, valor, COALESCE(vencimento, data) AS vencimento
+         FROM despesas
+        WHERE user_id = ?
+          AND status = 'pendente'
+          ${filtroSemAporte()}
+          AND COALESCE(vencimento, data) >= ?
+        ORDER BY COALESCE(vencimento, data) ASC
+        LIMIT 20`
+    ).bind(user.id, hoje).all().catch(() => ({ results: [] })),
+    db.prepare(
+      `SELECT COUNT(*) AS count,
+              COALESCE(SUM(valor_objetivo), 0) AS objetivo_total,
+              COALESCE(SUM(valor_atual), 0) AS atual_total
+         FROM metas
+        WHERE user_id = ? AND status = 'ativa'`
+    ).bind(user.id).first().catch(() => null) as Promise<any>,
+  ])
+
+  const vencendoEm3Dias = ((proxVencRes.results || []) as any[])
+    .filter((v) => {
+      const d = diasEntreIso(hoje, String(v.vencimento || ''))
+      return d >= 0 && d <= 3
+    })
+    .map((v) => ({
+      id: Number(v.id),
+      descricao: String(v.descricao || 'Despesa'),
+      valor: Number(v.valor || 0),
+      vencimento: String(v.vencimento || '').slice(0, 10),
+    }))
+
+  const pctOutros = base.gasto_total > 0
+    ? Math.round((base.gasto_nao_classificado / base.gasto_total) * 100)
+    : 0
+
+  const dividaCara = divs.lista
+    .filter((d) => d.vigente && d.saldo > 0)
+    .sort((a, b) => (b.taxa_mensal - a.taxa_mensal) || (b.saldo - a.saldo))[0]
+
+  const pendFaturasTotal = pendenciasPassadas.faturas.reduce((s, f) => s + Number(f.valor || 0), 0)
+  const pendDespesasTotal = pendenciasPassadas.despesas.reduce((s, d) => s + Number(d.valor || 0), 0)
+
+  const proximaAcaoViavel = montarFilaProximaAcao({
+    sobra_estimada: sobra,
+    pendencias_faturas_qtd: pendenciasPassadas.faturas.length,
+    pendencias_faturas_total: cent(pendFaturasTotal),
+    pendencias_despesas_qtd: pendenciasPassadas.despesas.length,
+    pendencias_despesas_total: cent(pendDespesasTotal),
+    vencendo_em_3_dias: vencendoEm3Dias,
+    confianca_suficiente: conf.suficiente,
+    confianca_motivo: conf.motivo,
+    alerta_outros_ativo: pctOutros > 15 && base.gasto_nao_classificado > 0,
+    alerta_outros_pct: pctOutros,
+    alerta_outros_valor: base.gasto_nao_classificado,
+    reserva_atual: res.atual,
+    despesa_mensal_media: res.gasto_medio,
+    divida_mais_cara: dividaCara
+      ? {
+          id: dividaCara.id ?? undefined,
+          descricao: dividaCara.nome,
+          saldo_devedor: dividaCara.saldo,
+          taxa_juros_anual: Math.round((Math.pow(1 + (dividaCara.taxa_mensal || 0) / 100, 12) - 1) * 1000) / 10,
+        }
+      : null,
+    metas_ativas: metasAtivasRes && Number(metasAtivasRes.count) > 0
+      ? {
+          count: Number(metasAtivasRes.count),
+          objetivo_total: Number(metasAtivasRes.objetivo_total || 0),
+          atual_total: Number(metasAtivasRes.atual_total || 0),
+        }
+      : null,
+  })
+
   return c.json({
     score: conf.suficiente ? sc : {
       ...sc,
@@ -292,6 +374,7 @@ diagnostico.get('/', requireAuth, async (c) => {
     alertas,
     piso_alerta: PISO,
     recomendacoes: recs,
+    proxima_acao_viavel: proximaAcaoViavel,
     // Os números de apoio que a tela cita nos textos. Vêm da camada, e são
     // exatamente os mesmos que a Projeção e o Dashboard exibem.
     contexto: {

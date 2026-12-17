@@ -1,5 +1,5 @@
 import { agoraBR, anoBR, hojeBR, mesNumBR } from '../lib/hoje'
-import { buscarPendenciasPassadas, dataPagamentoPadrao, statusDaFatura } from '../lib/pendencias-passadas'
+import { buscarPendenciasPassadas, dataPagamentoPadrao, statusDaFatura, validarDataPagamentoNaoFutura } from '../lib/pendencias-passadas'
 import { transacional } from '../lib/transacional'
 import { Hono } from 'hono'
 import { limiteDoCartao, limitesDosCartoes } from '../lib/limite-cartao'
@@ -1068,7 +1068,9 @@ cartoes.patch('/:id/pagar-fatura', requireAuth, transacional, async (c) => {
   if (data_pagamento !== undefined && data_pagamento !== null && String(data_pagamento).trim() !== '') {
     const valid = dataIso(data_pagamento, 'data_pagamento')
     if ('error' in valid) return c.json({ error: valid.error }, 400)
-    dataPagamentoFinal = valid.value
+    const naoFutura = validarDataPagamentoNaoFutura(valid.value)
+    if (!naoFutura.ok) return c.json({ error: naoFutura.error }, 400)
+    dataPagamentoFinal = naoFutura.data
   }
 
   const cartao = await c.env.DB.prepare(

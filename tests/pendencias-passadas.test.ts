@@ -1,11 +1,15 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { hojeBR } from '../src/lib/hoje'
 import {
   classificarPendenciasPassadas,
   dataPagamentoPadrao,
   statusDaFatura,
+  validarDataPagamentoNaoFutura,
 } from '../src/lib/pendencias-passadas'
+import pendenciasPassadasRoutes from '../src/routes/pendencias-passadas'
 
 describe('statusDaFatura (100% Brasília)', () => {
   it('retorna "vencida" quando há saldo pendente e vencimento < hoje', () => {
@@ -208,5 +212,41 @@ describe('classificarPendenciasPassadas', () => {
     assert.equal(res.faturas[1].data_pagamento_sugerida, '2026-11-12')
     assert.equal(res.despesas[0].id, 812)
     assert.equal(res.despesas[0].data_pagamento_sugerida, '2026-11-20')
+  })
+})
+
+describe('validarDataPagamentoNaoFutura (trava server-side Brasília)', () => {
+  it('rejeita data futura e aceita hoje ou passado no calendário de Brasília', () => {
+    const hoje = '2026-12-17'
+    const futura = validarDataPagamentoNaoFutura('2026-12-18', hoje)
+    assert.equal(futura.ok, false)
+    if (!futura.ok) assert.match(futura.error, /futuro/i)
+
+    assert.deepEqual(validarDataPagamentoNaoFutura('2026-12-17', hoje), { ok: true, data: '2026-12-17' })
+    assert.deepEqual(validarDataPagamentoNaoFutura('2026-11-10', hoje), { ok: true, data: '2026-11-10' })
+
+    const invalida = validarDataPagamentoNaoFutura('17/12/2026', hoje)
+    assert.equal(invalida.ok, false)
+  })
+
+  it('usa hojeBR() por padrão quando hojeIso não é informado', () => {
+    const hoje = hojeBR()
+    assert.deepEqual(validarDataPagamentoNaoFutura(hoje), { ok: true, data: hoje })
+    assert.equal(validarDataPagamentoNaoFutura('2999-12-31').ok, false)
+  })
+})
+
+describe('GET /api/pendencias-passadas e modais Terminal de Cartões', () => {
+  it('GET /api/pendencias-passadas bloqueia acesso sem autenticação (HTTP 401)', async () => {
+    const res = await pendenciasPassadasRoutes.request('/', { method: 'GET' }, { DB: {} as any })
+    assert.equal(res.status, 401)
+  })
+
+  it('terminal-cartoes-modais.js não usa handlers inline nem JSON.stringify em HTML', () => {
+    const src = readFileSync(resolve(process.cwd(), 'public/static/terminal-cartoes-modais.js'), 'utf8')
+    assert.doesNotMatch(src, /\bon(click|change|input|submit)\s*=/i)
+    assert.doesNotMatch(src, /JSON\.stringify\s*\(/)
+    assert.match(src, /window\.VMTerminalCartoesModais\s*=/)
+    assert.match(src, /PATCH.*\/limite/)
   })
 })

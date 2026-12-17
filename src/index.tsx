@@ -47,6 +47,7 @@ import organizadorRoutes from './routes/organizador'
 import aportesRoutes from './routes/aportes'
 import bensRoutes from './routes/bens'
 import buscaRoutes from './routes/busca'
+import pendenciasPassadasRoutes from './routes/pendencias-passadas'
 import { terminalLandingPage } from './terminal-landing'
 
 type Bindings = { DB: D1Database; ADMIN_PASSWORD?: string }
@@ -159,6 +160,7 @@ app.route('/api/organizador', organizadorRoutes)
 app.route('/api/aportes', aportesRoutes)
 app.route('/api/bens', bensRoutes)
 app.route('/api/busca', buscaRoutes)
+app.route('/api/pendencias-passadas', pendenciasPassadasRoutes)
 
 // Alias: POST /api/chat/mensagem → /api/assistente/chat (compatibilidade)
 app.post('/api/chat/mensagem', async (c) => {
@@ -752,6 +754,7 @@ function appShell() {
   <script src="${ativo('/static/terminal-assistente.js')}"></script>
   <script src="${ativo('/static/terminal-anim.js')}"></script>
   <script src="${ativo('/static/app.js')}"></script>
+  <script src="${ativo('/static/terminal-cartoes-modais.js')}"></script>
   <script>
     // Registrar Service Worker para notificações push
     if ('serviceWorker' in navigator) {
