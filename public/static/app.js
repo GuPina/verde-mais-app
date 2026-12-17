@@ -3038,6 +3038,7 @@ const VM = {
 
   // ============== RECEITAS ==============
   async pageReceitas() {
+    if (window.VMTerminalReceitas?.render && window.VMTerminalReceitas.usar?.()) return window.VMTerminalReceitas.render(this)
     const now = new Date()
     const savedRec = this._receitaFiltro || {}
     const mes = savedRec.mes !== undefined ? savedRec.mes : String(now.getMonth() + 1)
@@ -3151,6 +3152,7 @@ const VM = {
     `
 
     this.carregarReceitas()
+    window.VMTerminalReceitas?.rodapeLegado?.()
   },
 
   _limparFiltrosReceitas() {
@@ -3192,6 +3194,8 @@ const VM = {
   },
 
   async carregarReceitas(pagina = 1) {
+    // Tela nova aberta: ela mesma refaz a lista (os modais legados ainda chamam esta função ao salvar)
+    if (window.VMTerminalReceitas?.ativa?.()) return window.VMTerminalReceitas.recarregar()
     const mesEl = document.getElementById('filtro-mes')
     const mes = mesEl ? mesEl.value : String(new Date().getMonth() + 1)
     const ano = document.getElementById('filtro-ano')?.value || String(new Date().getFullYear())
@@ -3795,6 +3799,7 @@ const VM = {
 
   // ============== DESPESAS ==============
   async pageDespesas() {
+    if (window.VMTerminalDespesas?.render && window.VMTerminalDespesas.usar?.()) return window.VMTerminalDespesas.render(this)
     const now = new Date()
     const saved = this._despesaFiltro || {}
     const mes      = saved.mes !== undefined ? saved.mes : String(now.getMonth() + 1)
@@ -3961,6 +3966,7 @@ const VM = {
     // Carregar cartões e tags nos filtros
     this._carregarCartoesNoFiltroDesp()
     this._carregarTagsNoFiltroDesp()
+    window.VMTerminalDespesas?.rodapeLegado?.()
   },
 
   async _carregarCartoesNoFiltroDesp() {
@@ -4212,6 +4218,8 @@ const VM = {
   },
 
   async carregarDespesas(pagina = 1) {
+    // Tela nova aberta: ela mesma refaz a lista (os modais legados ainda chamam esta função ao salvar)
+    if (window.VMTerminalDespesas?.ativa?.()) return window.VMTerminalDespesas.recarregar()
     const mesEl  = document.getElementById('filtro-mes-d')
     const mes    = mesEl ? mesEl.value : String(new Date().getMonth() + 1)
     const ano    = document.getElementById('filtro-ano-d')?.value    || String(new Date().getFullYear())
