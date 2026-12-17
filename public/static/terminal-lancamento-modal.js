@@ -35,6 +35,12 @@
     return /^\d{4}-\d{2}-\d{2}$/.test(s) ? `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}` : '—'
   }
 
+  const normCat = (s) => String(s || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim()
+
   const MESES_LONGO = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro']
 
   const CATS_DESPESA = [
@@ -105,9 +111,10 @@
     const dia = Number(dataIso.slice(8, 10))
     const fech = Math.max(1, Math.min(31, Number(diaFechamento) || 1))
     const venc = Math.max(1, Math.min(31, Number(diaVencimento) || 10))
+    const fechEfetivo = Math.min(fech, new Date(ano, mes, 0).getDate())
     let fMes = mes
     let fAno = ano
-    if (dia >= fech) {
+    if (dia >= fechEfetivo) {
       fMes += 1
       if (fMes > 12) { fMes = 1; fAno += 1 }
     }
@@ -270,21 +277,23 @@
         st.orcamentosCache = Array.isArray(res?.orcamentos) ? res.orcamentos : []
         st.orcamentosChave = chave
       }
-      const orc = st.orcamentosCache.find((o) => String(o.categoria || '').toLowerCase() === cat.toLowerCase())
-      if (!orc || !Number(orc.limite)) { alerta.style.display = 'none'; return }
-      const gastoAtual = Number(orc.gasto_atual || 0)
-      const descontoEdicao = (st.isEdit && st.item && String(st.item.categoria || '').toLowerCase() === cat.toLowerCase())
+      const catNorm = normCat(cat)
+      const orc = st.orcamentosCache.find((o) => normCat(o.categoria) === catNorm)
+      const limiteRef = Number(orc?.limite_efetivo ?? orc?.limite ?? 0)
+      if (!orc || !(limiteRef > 0)) { alerta.style.display = 'none'; return }
+      const gastoAtual = Number(orc.gasto ?? orc.gasto_atual ?? 0)
+      const descontoEdicao = (st.isEdit && st.item && normCat(st.item.categoria) === catNorm)
         ? Number(st.item.valor || 0)
         : 0
       const novoGasto = Math.max(0, gastoAtual - descontoEdicao) + valor
-      const perc = Math.round((novoGasto / Number(orc.limite)) * 100)
+      const perc = Math.round((novoGasto / limiteRef) * 100)
       if (perc >= 100) {
         alerta.className = 'ds-note ds-note--neg'
-        alerta.innerHTML = `<i class="fas fa-ban"></i> <strong>Orçamento excedido:</strong> <em>${esc(cat)}</em> chegará a <span class="ds-mono">${esc(money(novoGasto))}</span> (${esc(perc)}% do limite de <span class="ds-mono">${esc(money(orc.limite))}</span>).`
+        alerta.innerHTML = `<i class="fas fa-ban"></i> <strong>Orçamento excedido:</strong> <em>${esc(cat)}</em> chegará a <span class="ds-mono">${esc(money(novoGasto))}</span> (${esc(perc)}% do limite de <span class="ds-mono">${esc(money(limiteRef))}</span>).`
         alerta.style.display = 'block'
       } else if (perc >= 80) {
         alerta.className = 'ds-note ds-note--warn'
-        alerta.innerHTML = `<i class="fas fa-triangle-exclamation"></i> <strong>Atenção no orçamento:</strong> <em>${esc(cat)}</em> usará <strong>${esc(perc)}%</strong> do limite (<span class="ds-mono">${esc(money(novoGasto))}</span> / <span class="ds-mono">${esc(money(orc.limite))}</span>).`
+        alerta.innerHTML = `<i class="fas fa-triangle-exclamation"></i> <strong>Atenção no orçamento:</strong> <em>${esc(cat)}</em> usará <strong>${esc(perc)}%</strong> do limite (<span class="ds-mono">${esc(money(novoGasto))}</span> / <span class="ds-mono">${esc(money(limiteRef))}</span>).`
         alerta.style.display = 'block'
       } else {
         alerta.style.display = 'none'
@@ -649,7 +658,7 @@
     st.meio = tipoNorm === 'receita'
       ? (item?.meio_pagamento || 'pix')
       : (item?.parcelado || item?.meio_pagamento === 'parcelado_cartao' ? 'cartao_credito' : (item?.meio_pagamento || 'pix'))
-    st.status = item?.status || (st.modoRapido ? 'pago' : 'pendente')
+    st.status = item?.status || ((tipoNorm === 'despesa' && st.meio === 'cartao_credito') ? 'pendente' : (st.modoRapido ? 'pago' : 'pendente'))
     st.fixaOuVariavel = item?.fixa_ou_variavel === 'fixa' ? 'fixa' : 'variavel'
     st.escopo = item?.subcategoria === 'Profissional' ? 'profissional' : 'pessoal'
     st.escopoParcelas = 'uma'
@@ -836,6 +845,16 @@
     }
   }
 
+  function sincronizarStatusPills() {
+    document.querySelectorAll('#tl-status-pills [data-action="tl-status"]').forEach((b) => {
+      const s = b.dataset.status
+      const ativo = s === st.status
+      const mod = s === 'pago' ? 'ds-pill--pos' : (s === 'pendente' ? 'ds-pill--warn' : 'ds-pill--neg')
+      b.className = `ds-pill ${ativo ? mod : ''}`
+      b.style.borderColor = ativo ? 'currentColor' : 'var(--terminal-border, rgba(255,255,255,0.12))'
+    })
+  }
+
   // ── Ações delegadas via VMActions (zero handlers inline) ───────────────────
   if (window.VMActions?.register) {
     window.VMActions.register({
@@ -886,9 +905,9 @@
         st.meio = meio
         const pills = document.getElementById('tl-meios-pills')
         if (pills) pills.innerHTML = renderMeiosPills()
-        if (meio === 'cartao_credito' && !st.isEdit) {
-          const parc = parseInt(document.getElementById('tl-parcelas')?.value || '1', 10)
-          if (parc > 1) st.status = 'pendente'
+        if (st.tipo === 'despesa' && meio === 'cartao_credito' && !st.isEdit) {
+          st.status = 'pendente'
+          sincronizarStatusPills()
         }
         atualizarVisibilidadeBlocos()
       },
@@ -897,13 +916,7 @@
         const parc = parseInt(document.getElementById('tl-parcelas')?.value || '1', 10)
         if (!st.isEdit && parc > 1 && st.status === 'pago') {
           st.status = 'pendente'
-          const pills = document.getElementById('tl-status-pills')
-          if (pills) {
-            pills.querySelectorAll('[data-action="tl-status"]').forEach((b) => {
-              const s = b.dataset.status
-              b.className = `ds-pill ${s === st.status ? (s === 'pago' ? 'ds-pill--pos' : 'ds-pill--warn') : ''}`
-            })
-          }
+          sincronizarStatusPills()
           atualizarVisibilidadeBlocos()
         } else {
           atualizarPreviewCartao()
@@ -930,13 +943,7 @@
         const novo = el.dataset.status
         if (!['pago', 'pendente', 'cancelado'].includes(novo)) return
         st.status = novo
-        document.querySelectorAll('#tl-status-pills [data-action="tl-status"]').forEach((b) => {
-          const s = b.dataset.status
-          const ativo = s === st.status
-          const mod = s === 'pago' ? 'ds-pill--pos' : (s === 'pendente' ? 'ds-pill--warn' : 'ds-pill--neg')
-          b.className = `ds-pill ${ativo ? mod : ''}`
-          b.style.borderColor = ativo ? 'currentColor' : 'var(--terminal-border, rgba(255,255,255,0.12))'
-        })
+        sincronizarStatusPills()
         atualizarVisibilidadeBlocos()
       },
 
@@ -1023,10 +1030,13 @@
   function instalarWrappers() {
     const vm = V()
     if (!vm) return
-    vm.abrirLancamentoRapido = (opts) => api.abrir({
-      tipo: opts?.tipo === 'receita' ? 'receita' : 'despesa',
-      modoRapido: true,
-    })
+    vm.abrirLancamentoRapido = (opts) => {
+      const tipo = typeof opts === 'string' ? opts : opts?.tipo
+      return api.abrir({
+        tipo: tipo === 'receita' ? 'receita' : 'despesa',
+        modoRapido: true,
+      })
+    }
     vm.modalDespesa = (despesa = null) => api.abrir({
       tipo: 'despesa',
       item: despesa,

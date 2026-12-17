@@ -886,7 +886,11 @@ despesas.put('/:id', requireAuth, transacional, async (c) => {
   const dataPagamentoISO = data_pagamento !== undefined && data_pagamento !== null && data_pagamento !== ''
     ? normalizarData(data_pagamento)
     : hojeBR()
-  if (status === 'pago' && !dataPagamentoISO) return c.json({ error: ERRO_DATA }, 400)
+  if (status === 'pago') {
+    if (!dataPagamentoISO) return c.json({ error: ERRO_DATA }, 400)
+    const naoFutura = validarDataPagamentoNaoFutura(dataPagamentoISO)
+    if (!naoFutura.ok) return c.json({ error: naoFutura.error }, 400)
+  }
   const valorEditNum = parseValorPositivo(valor)
   if (valorEditNum === null) return c.json({ error: `Valor inválido — informe um número maior que zero e menor que R$ ${MAX_VALOR.toLocaleString('pt-BR')}.` }, 400)
   // B8/M-D2: validar enum de status
