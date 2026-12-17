@@ -1,6 +1,8 @@
 import { Hono } from 'hono'
 import { requireAuth } from './auth'
 import { sqlLimiteDisponivel } from '../lib/limite-cartao'
+import { anoBR, hojeBR, mesNumBR } from '../lib/hoje'
+import { buscarPendenciasPassadas, diasEntreIso } from '../lib/pendencias-passadas'
 
 type Bindings  = { DB: D1Database }
 type Variables = { user: { id: number; nome: string; plano: string } }
@@ -62,29 +64,27 @@ alertasCartao.patch('/:id/lido', requireAuth, async (c) => {
  *   - se dia_alvo <= diaHoje → já passou; próxima ocorrência é no mês seguinte
  * Usa a diferença real entre datas para não depender de quantos dias tem o mês.
  */
-function diasAte(diaAlvo: number, hoje: Date): number {
-  const ano  = hoje.getFullYear()
-  const mes  = hoje.getMonth()          // 0-indexado
-  const dia  = hoje.getDate()
-
-  // Candidato no mês corrente
-  let alvo = new Date(ano, mes, diaAlvo)
-
-  // Se o dia-alvo já passou hoje (ou é hoje), avança para o próximo mês
-  if (alvo.getTime() <= hoje.setHours(0, 0, 0, 0)) {
-    alvo = new Date(ano, mes + 1, diaAlvo)
+function diasAte(diaAlvo: number, hojeIso: string): number {
+  const [ano, mes, dia] = hojeIso.split('-').map(Number)
+  const clamp = (a: number, m: number, d: number) => {
+    const ultimo = new Date(a, m, 0).getDate()
+    return `${a}-${String(m).padStart(2, '0')}-${String(Math.min(Math.max(1, d), ultimo)).padStart(2, '0')}`
   }
 
-  // Reinicializar 'hoje' com hora zerada para diff limpa
-  const hojeZero = new Date(ano, mes, dia)
-  const diffMs   = alvo.getTime() - hojeZero.getTime()
-  return Math.round(diffMs / (1000 * 60 * 60 * 24))
+  let alvoIso = clamp(ano, mes, diaAlvo)
+  if (alvoIso <= hojeIso) {
+    const proxMes = mes === 12 ? 1 : mes + 1
+    const proxAno = mes === 12 ? ano + 1 : ano
+    alvoIso = clamp(proxAno, proxMes, diaAlvo)
+  }
+  return diasEntreIso(hojeIso, alvoIso)
 }
 
 async function gerarAlertas(db: D1Database, userId: number) {
-  const hoje    = new Date()
-  const mesAtual = hoje.getMonth() + 1
-  const anoAtual = hoje.getFullYear()
+  const agora = new Date()
+  const hojeIso = hojeBR(agora)
+  const mesAtual = mesNumBR(agora)
+  const anoAtual = anoBR(agora)
 
   // Buscar cartões ativos do usuário
   const cartoes = await db.prepare(
@@ -119,8 +119,8 @@ async function gerarAlertas(db: D1Database, userId: number) {
       }
     }
 
-    // Alerta 2: fechamento em até 3 dias (considera virada de mês)
-    const diasFechamento = diasAte(cartao.dia_fechamento, new Date())
+    // Alerta 2: fechamento em até 3 dias (considera virada de mês, horário de Brasília)
+    const diasFechamento = diasAte(cartao.dia_fechamento, hojeIso)
     if (diasFechamento >= 1 && diasFechamento <= 3) {
       const jaExisteFech = await db.prepare(
         `SELECT id FROM alertas_cartao
@@ -148,8 +148,8 @@ async function gerarAlertas(db: D1Database, userId: number) {
       }
     }
 
-    // Alerta 3: vencimento em até 5 dias (considera virada de mês)
-    const diasVencimento = diasAte(cartao.dia_vencimento, new Date())
+    // Alerta 3: vencimento em até 5 dias (considera virada de mês, horário de Brasília)
+    const diasVencimento = diasAte(cartao.dia_vencimento, hojeIso)
     if (diasVencimento >= 1 && diasVencimento <= 5) {
       const jaExisteVenc = await db.prepare(
         `SELECT id FROM alertas_cartao
@@ -175,6 +175,31 @@ async function gerarAlertas(db: D1Database, userId: number) {
           `Valor: R$ ${totalVenc.toFixed(2)}. Pague até dia ${cartao.dia_vencimento} para evitar juros.`
         ).run().catch(() => {})
       }
+    }
+  }
+
+  // Alerta 4: faturas vencidas não marcadas como pagas (100% Brasília)
+  const pendencias = await buscarPendenciasPassadas(db, userId, agora)
+  for (const fatura of pendencias.faturas) {
+    const refMes = `${String(fatura.mes).padStart(2, '0')}/${fatura.ano}`
+    const jaExisteVencida = await db.prepare(
+      `SELECT id FROM alertas_cartao
+       WHERE user_id=? AND cartao_id=? AND tipo='fatura_vencida'
+         AND titulo LIKE ?
+         AND date(created_at) >= date('now', '-3 days')`
+    ).bind(userId, fatura.cartao_id, `%${refMes}%`).first()
+
+    if (!jaExisteVencida) {
+      const [y, m, d] = fatura.data_vencimento.split('-')
+      await db.prepare(
+        `INSERT INTO alertas_cartao (user_id, cartao_id, tipo, titulo, mensagem)
+         VALUES (?, ?, 'fatura_vencida', ?, ?)`
+      ).bind(
+        userId,
+        fatura.cartao_id,
+        `🚨 Fatura ${fatura.cartao_nome} (${refMes}) vencida`,
+        `R$ ${fatura.valor.toFixed(2)} em aberto desde ${d}/${m}/${y} (${fatura.dias_em_atraso} dia(s) de atraso). Marque como paga para liberar seu limite.`
+      ).run().catch(() => {})
     }
   }
 

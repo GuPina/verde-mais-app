@@ -1,4 +1,5 @@
 import { agoraBR, anoBR, hojeBR, mesNumBR } from '../lib/hoje'
+import { buscarPendenciasPassadas } from '../lib/pendencias-passadas'
 import { Hono } from 'hono'
 import {
   janelaHistorica, renda as calcRenda, dividas as calcDividas,
@@ -526,8 +527,9 @@ dashboard.get('/', requireAuth, async (c) => {
   const top5CatsMes = (categoriasDespesas.results as any[]).slice(0, 5)
 
   // ══════════════════════════════════════════════════════════════════════
-  // FASE 3.1 — Motor de regras: "Ações para Hoje"
+  // FASE 3.1 — Motor de regras: "Ações para Hoje" + Pendências do Passado
   // ══════════════════════════════════════════════════════════════════════
+  const pendenciasPassadas = await buscarPendenciasPassadas(c.env.DB, user.id)
   const acoesParaHoje: Array<{
     prioridade: 'urgente' | 'risco' | 'oportunidade' | 'higienizacao'
     titulo: string
@@ -535,6 +537,22 @@ dashboard.get('/', requireAuth, async (c) => {
     valor?: number
     link: string
   }> = []
+
+  if (pendenciasPassadas.total_itens > 0) {
+    const qtdFat = pendenciasPassadas.faturas.length
+    const qtdDesp = pendenciasPassadas.despesas.length
+    const partes = [
+      qtdFat > 0 ? `${qtdFat} fatura(s) vencida(s)` : '',
+      qtdDesp > 0 ? `${qtdDesp} conta(s) atrasada(s)` : '',
+    ].filter(Boolean).join(' e ')
+    acoesParaHoje.push({
+      prioridade: 'urgente',
+      titulo: `🚨 Pendências em aberto: ${partes}`,
+      descricao: `Total de ${new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(pendenciasPassadas.valor_total)} em aberto de datas anteriores.`,
+      valor: pendenciasPassadas.valor_total,
+      link: qtdFat > 0 ? '#cartoes' : '#despesas',
+    })
+  }
 
   // Urgente: contas vencendo em ≤3 dias
   const vencendoHoje = (proximosVencimentos.results as any[]).filter((v: any) => {
@@ -627,6 +645,7 @@ dashboard.get('/', requireAuth, async (c) => {
   }
 
   return c.json({
+    pendencias_passadas: pendenciasPassadas,
     resumo: {
       total_receitas: totalReceitas,
       total_despesas: totalDespesas,
