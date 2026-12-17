@@ -9,6 +9,7 @@ import { filtroCompetencia, filtroCompetenciaAno, filtroNaoCancelada, filtroSemA
 import { autoVincular } from '../lib/recorrencias-db'
 import { registrarJurosDoGrupo, jurosDeUmaLinha, rendimentoMensalReserva } from '../lib/juros-db'
 import { separarJuros, compararComReserva } from '../lib/juros'
+import { validarDataPagamentoNaoFutura } from '../lib/pendencias-passadas'
 
 type Bindings = { DB: D1Database }
 type Variables = { user: { id: number; nome: string; email: string; plano: string } }
@@ -1108,7 +1109,11 @@ despesas.patch('/:id/status', requireAuth, async (c) => {
   // B8/M-D2: validar enum de status antes de qualquer query
   if (!status || !STATUS_VALIDOS.includes(status)) return c.json({ error: `Status inválido. Use: ${STATUS_VALIDOS.join(', ')}` }, 400)
   const dataPagamentoISO = data_pagamento !== undefined ? normalizarData(data_pagamento) : hojeBR()
-  if (status === 'pago' && !dataPagamentoISO) return c.json({ error: ERRO_DATA }, 400)
+  if (status === 'pago') {
+    if (!dataPagamentoISO) return c.json({ error: ERRO_DATA }, 400)
+    const naoFutura = validarDataPagamentoNaoFutura(dataPagamentoISO)
+    if (!naoFutura.ok) return c.json({ error: naoFutura.error }, 400)
+  }
 
   const existing = await c.env.DB.prepare(
     'SELECT * FROM despesas WHERE id = ? AND user_id = ?'
