@@ -46,10 +46,18 @@ function textoOpcional(valor: unknown, max = MAX_TEXTO_CARTAO) {
 }
 
 function numeroPositivo(valor: unknown, campo: string, max = MAX_VALOR_CARTAO) {
+  if (typeof valor !== 'number' && typeof valor !== 'string') {
+    return { error: `${campo} deve ser um número maior que zero` }
+  }
+  if (typeof valor === 'string' && valor.trim() === '') {
+    return { error: `${campo} deve ser um número maior que zero` }
+  }
   const n = Number(valor)
   if (!Number.isFinite(n) || n <= 0) return { error: `${campo} deve ser um número maior que zero` }
   if (n > max) return { error: `${campo} excede o limite máximo permitido` }
-  return { value: Math.round(n * 100) / 100 }
+  const arredondado = Math.round(n * 100) / 100
+  if (arredondado < 0.01) return { error: `${campo} deve ser de pelo menos R$ 0,01` }
+  return { value: arredondado }
 }
 
 function inteiroEntre(valor: unknown, campo: string, min: number, max: number) {
@@ -1336,37 +1344,81 @@ cartoes.post('/compras/:groupId/tags', requireAuth, transacional, async (c) => {
   return c.json({ success: true, despesas_atualizadas: despIds.length, message: 'Tags aplicadas em todas as parcelas!' })
 })
 
+export type ResultadoValidacaoAjusteLimite =
+  | { ok: true; limite_total: number }
+  | { ok: false; status: 400 | 409; error: string; como_resolver?: string[] }
+
+export function validarPayloadAjusteLimite(body: Record<string, any> | null | undefined): ResultadoValidacaoAjusteLimite {
+  const b = body && typeof body === 'object' ? body : {}
+  const brutoTotal = b.limite_total !== undefined ? b.limite_total : b.novo_limite
+
+  if (brutoTotal !== undefined) {
+    const validado = numeroPositivo(brutoTotal, 'limite_total')
+    if ('error' in validado) {
+      return { ok: false, status: 400, error: validado.error || 'limite_total inválido' }
+    }
+    return { ok: true, limite_total: Math.round(validado.value * 100) / 100 }
+  }
+
+  if (b.limite_disponivel !== undefined) {
+    return {
+      ok: false,
+      status: 409,
+      error: 'O limite disponível é calculado a partir das faturas em aberto e não pode ser digitado diretamente.',
+      como_resolver: [
+        'Envie limite_total nesta mesma rota para atualizar o limite total do cartão.',
+        'Para liberar limite disponível, pague ou exclua os lançamentos em aberto.',
+      ],
+    }
+  }
+
+  return {
+    ok: false,
+    status: 400,
+    error: 'Informe limite_total (valor positivo) para atualizar o limite do cartão.',
+  }
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
-// PATCH /api/cartoes/:id/limite — S-C4: ajuste manual de limite disponível
-// Permite ao usuário sincronizar o limite disponível com o banco real
+// PATCH /api/cartoes/:id/limite — S-C4: ajuste do limite total do cartão
+// Preserva a fonte única de verdade (limite_disponivel derivado de card_charges)
 // ─────────────────────────────────────────────────────────────────────────────
 cartoes.patch('/:id/limite', requireAuth, async (c) => {
   const user = c.get('user')
   const id   = c.req.param('id')
+  if (!/^\d+$/.test(id)) return c.json({ error: 'ID de cartão inválido' }, 400)
 
   const cartao = await c.env.DB.prepare(
     'SELECT * FROM cartoes WHERE id = ? AND user_id = ? AND ativo = 1'
   ).bind(id, user.id).first() as any
   if (!cartao) return c.json({ error: 'Cartão não encontrado' }, 404)
 
-  // ── Ajuste manual do limite DISPONÍVEL ────────────────────────────────────
-  // Este endpoint gravava um valor arbitrário em `cartoes.limite_disponivel`.
-  // Agora que o disponível é derivado das faturas em aberto, não existe mais
-  // "ajustar o disponível": ele é uma consequência, não um dado.
-  //
-  // Escrever ali de novo recriaria a divergência que acabamos de eliminar —
-  // por isso o endpoint recusa e explica o que fazer no lugar. A rota
-  // continua existindo (em vez de sumir com 404) para que a tela antiga
-  // receba uma mensagem clara em vez de um erro seco.
-  const atual = await limiteDoCartao(c.env.DB, cartao.id, cartao.limite_total)
+  const body = await c.req.json().catch(() => ({})) as Record<string, any>
+  const validacao = validarPayloadAjusteLimite(body)
+
+  if (!validacao.ok) {
+    const atual = await limiteDoCartao(c.env.DB, cartao.id, cartao.limite_total)
+    return c.json({
+      error: validacao.error,
+      ...(validacao.como_resolver ? { como_resolver: validacao.como_resolver } : {}),
+      ...atual,
+    }, validacao.status)
+  }
+
+  const novoTotal = validacao.limite_total
+  const calculado = await limiteDoCartao(c.env.DB, cartao.id, novoTotal)
+
+  await c.env.DB.prepare(
+    `UPDATE cartoes
+     SET limite_total = ?, limite_disponivel = ?
+     WHERE id = ? AND user_id = ?`
+  ).bind(novoTotal, Math.max(0, calculado.limite_disponivel), cartao.id, user.id).run()
+
   return c.json({
-    error: 'O limite disponível é calculado a partir das faturas em aberto e não pode ser digitado.',
-    como_resolver: [
-      'Para mudar o limite do cartão, edite o limite total do cartão.',
-      'Para liberar limite, pague ou exclua os lançamentos em aberto.',
-    ],
-    ...atual,
-  }, 409)
+    success: true,
+    message: 'Limite do cartão atualizado com sucesso!',
+    ...calculado,
+  })
 })
 
 // ─────────────────────────────────────────────────────────────────────────────
