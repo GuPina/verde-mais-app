@@ -590,7 +590,7 @@
     }
     const ok = await vm.vmConfirm(
       `Excluir <strong>${esc(cp.descricao || 'esta compra')}</strong> e <strong>todas</strong> as suas parcelas? Esta ação não pode ser desfeita.`,
-      { titulo: 'Excluir compra parcelada', corBotao: '#FF6B6B', textoBotao: 'Excluir tudo', icone: '⛔' },
+      { titulo: 'Excluir compra parcelada', corBotao: '#FF6B6B', textoBotao: 'Excluir tudo', icone: '<i class="fas fa-ban"></i>' },
     )
     if (!ok) return
     try {

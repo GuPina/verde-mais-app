@@ -756,6 +756,8 @@ despesas.patch('/bulk-pagar', requireAuth, transacional, async (c) => {
     ? normalizarData(body.data_pagamento)
     : hojeBR()
   if (!dataPagamento) return c.json({ error: ERRO_DATA }, 400)
+  const naoFutura = validarDataPagamentoNaoFutura(dataPagamento)
+  if (!naoFutura.ok) return c.json({ error: naoFutura.error }, 400)
   let atualizadas = 0
   for (const id of ids) {
     // Buscar dados antes de atualizar para sincronizar cartão
@@ -1247,7 +1249,11 @@ despesas.patch('/:id', requireAuth, async (c) => {
     sets.push('status=?'); vals.push(status)
     const dataBaixaRaw = data_pagamento ?? (!camposDeEdicao ? dataBody : undefined)
     const dataBaixaISO = dataBaixaRaw !== undefined ? normalizarData(dataBaixaRaw) : hojeBR()
-    if (status === 'pago' && !dataBaixaISO) return c.json({ error: ERRO_DATA }, 400)
+    if (status === 'pago') {
+      if (!dataBaixaISO) return c.json({ error: ERRO_DATA }, 400)
+      const naoFutura = validarDataPagamentoNaoFutura(dataBaixaISO)
+      if (!naoFutura.ok) return c.json({ error: naoFutura.error }, 400)
+    }
     sets.push('data_pagamento=?'); vals.push(status === 'pago' ? dataBaixaISO : null)
   }
 
