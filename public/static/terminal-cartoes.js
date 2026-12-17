@@ -90,11 +90,32 @@
           <span class="ct-tile__nome">${esc(c.apelido || c.nome)}</span>
           <span class="ct-tile__fecha">fecha ${c.dia_fechamento ? 'dia '+c.dia_fechamento : '—'}</span>
         </div>
+        ${this._pilulaVencida(c)}
         <span class="ds-eyebrow">Fatura atual</span>
         <strong class="ct-tile__val">${money(c.fatura_atual)}</strong>
         <small class="ct-tile__sub">${uso}% do limite · restam ${money(c.limite_disponivel)}</small>
         <span class="ds-bar ct-tile__bar"><span class="is-${tone}" style="width:${Math.min(100,uso)}%"></span></span>
       </button>`
+    },
+
+    /** Pílula vermelha: o cartão tem fatura(s) vencida(s) em aberto (Frente 3). */
+    _pilulaVencida(c) {
+      const n = Number(c.faturas_vencidas) || 0
+      const f = c.fatura_vencida_mais_antiga
+      if (n <= 0 || !f) return ''
+      return `<span class="ds-pill ds-pill--neg ct-tile__vencida" role="button" tabindex="0" data-action="ct-abrir-vencida" data-id="${Number(c.id)}" data-mes="${Number(f.mes)}" data-ano="${Number(f.ano)}">
+          <i class="fas fa-circle-exclamation"></i> ${n === 1 ? '1 fatura vencida' : n + ' faturas vencidas'}
+        </span>`
+    },
+
+    /** Vai direto à fatura vencida mais antiga do cartão e destaca o botão de pagar. */
+    abrirVencida(id, mes, ano) {
+      if (!id || !mes || !ano) return
+      this._mes = mes; this._ano = ano
+      this._destacarPagar = true
+      const eyebrow = document.querySelector('.ct .ds-eyebrow')
+      if (eyebrow) eyebrow.textContent = `${MESES[mes-1]} · ${ano}`
+      return this.abrirFatura(id)
     },
 
     async abrirFatura(id) {
@@ -364,6 +385,8 @@
         : f.status === 'fechada' ? ['warn','Fechada'] : f.status === 'futura' ? ['info','Futura'] : ['warn','Em aberto']
       const cid = Number(c.id)
       const nome = c.apelido || c.nome || 'Cartão'
+      const destaque = this._destacarPagar && f.status === 'vencida'
+      this._destacarPagar = false
       // "Reabrir" só faz sentido se há algo pago/cancelado para voltar a pendente.
       const temPago = Number(f.total_pago) > 0 || itens.some(l => l.status === 'pago' || l.status === 'cancelado')
       const temPendente = Number(f.total_pendente) > 0
@@ -376,7 +399,7 @@
           </div>
           <div class="ct-acoes">
             <span class="ds-pill ds-pill--${st[0]}">${st[1]}</span>
-            ${temPendente ? `<button class="ds-btn ds-btn--sm ds-btn--primary" data-action="ct-pagar-fatura" data-cartao-id="${cid}"><i class="fas fa-check-double"></i> Pagar fatura</button>` : ''}
+            ${temPendente ? `<button class="ds-btn ds-btn--sm ds-btn--primary${destaque ? ' is-destaque' : ''}" data-action="ct-pagar-fatura" data-cartao-id="${cid}"><i class="fas fa-check-double"></i> Pagar fatura</button>` : ''}
             <button class="ds-btn ds-btn--sm" data-action="ct-nova-compra" data-cartao-id="${cid}"><i class="fas fa-plus"></i> Nova compra</button>
           </div>
         </div>
@@ -521,6 +544,7 @@
     'ct-compra-anterior': () => V().modalLancarCompraAnterior(),
     'ct-diagnostico': () => T().diagnostico(),
     'ct-selecionar': (el) => T().abrirFatura(num(el.dataset.id)),
+    'ct-abrir-vencida': (el) => T().abrirVencida(num(el.dataset.id), num(el.dataset.mes), num(el.dataset.ano)),
     'ct-mes-anterior': () => T().mudarMes(-1),
     'ct-mes-proximo': () => T().mudarMes(1),
     'ct-mes-hoje': () => T().irParaHoje(),
@@ -552,22 +576,14 @@
   Object.assign(window.VMTerminalCartoes, {
     /**
      * Paga todos os lançamentos pendentes da fatura aberta.
-     * O endpoint (PATCH /cartoes/:id/pagar-fatura) recebe só mês e ano: ele
-     * marca como pago na hora da chamada, sem data de pagamento informada.
+     * Abre o modal de baixa com a data do pagamento: PATCH /cartoes/:id/pagar-fatura
+     * aceita { mes, ano, data_pagamento }. Para fatura de mês anterior a data
+     * sugerida é o vencimento original (VMPendencias cuida da regra e do aviso).
      */
-    async pagarFatura() {
-      const vm = this._vm, c = this._fatura?.cartao, f = this._fatura?.fatura
+    pagarFatura() {
+      const c = this._fatura?.cartao, f = this._fatura?.fatura
       if (!c || !f) return
-      const ok = await vm.vmConfirm(
-        `Confirmar pagamento de <strong>toda a fatura</strong> de ${esc(MESES[f.mes-1])}/${f.ano} ` +
-        `(${money(f.total_pendente)})? Todos os lançamentos pendentes serão marcados como pagos.`,
-        { titulo: 'Pagar fatura completa', corBotao: '#3DDC84', textoBotao: 'Pagar fatura', icone: '💳' })
-      if (!ok) return
-      try {
-        const r = await vm.api('PATCH', `cartoes/${Number(c.id)}/pagar-fatura`, { mes: f.mes, ano: f.ano })
-        vm.toast(r.message || 'Fatura paga!', 'success')
-        this.reload()
-      } catch (e) { vm.toast(erro(e, 'Erro ao pagar fatura'), 'error') }
+      window.VMPendencias.baixarFaturaAberta(c, f)
     },
 
     /** Volta para pendente tudo que estava pago/cancelado na fatura aberta. */

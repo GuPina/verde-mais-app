@@ -57,7 +57,9 @@
       if (el.hasAttribute('disabled') || el.getAttribute('aria-disabled') === 'true') return
       const fn = handlers[el.getAttribute(attr)]
       if (!fn) continue
-      if (el.tagName === 'A' || el.hasAttribute('data-prevent')) ev.preventDefault()
+      // Link com Ctrl/Cmd/Shift: deixa o navegador abrir em outra aba.
+      const modificado = ev.ctrlKey || ev.metaKey || ev.shiftKey
+      if ((el.tagName === 'A' && !modificado) || el.hasAttribute('data-prevent')) ev.preventDefault()
       try {
         const r = fn(el, ev)
         if (r && typeof r.catch === 'function') r.catch(e => console.error(`[VMActions] ${el.getAttribute(attr)}`, e))

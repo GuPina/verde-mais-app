@@ -2248,3 +2248,41 @@ span.fp-lanc__papel { color: var(--terminal-ink-soft); }
 .ct-th-acoes { width: 1%; white-space: nowrap; text-align: right; }
 .ct-ajuste-lista { margin: 10px 0 0; padding-left: 18px; display: grid; gap: 6px; font-size: 0.9rem; }
 .ds-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ══════════ Pendências do passado (Frente 3) ══════════ */
+.td-pendencias-banner { align-items: center; flex-wrap: wrap; margin-bottom: 16px; }
+.td-pendencias-banner .ds-note__ico { align-self: flex-start; }
+.td-pendencias-banner__txt { flex: 1 1 320px; min-width: 0; }
+.td-pendencias-banner__txt strong { display: block; font-size: 14px; letter-spacing: -.01em; }
+.td-pendencias-banner__txt p { margin: 4px 0 0; color: var(--terminal-ink-soft); font-size: 12.5px; line-height: 1.55; }
+.td-pendencias-banner__txt p strong { display: inline; font-size: inherit; color: var(--terminal-ink); }
+.td-pendencias-banner__acoes { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+
+.pend-baixa__campo { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+.pend-baixa__campo .form-input { flex: 1 1 auto; }
+.pend-baixa__dica { margin: 10px 0 0; line-height: 1.5; }
+.pend-baixa .ct-diag__acoes, .pend-lista .ct-diag__acoes { margin-top: 18px; }
+.pend-lista__todas, .pend-lista__hoje { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: 12px; color: var(--terminal-ink-soft); cursor: pointer; }
+.pend-lista__hoje { margin: 12px 0 0; }
+.pend-lista__chk { width: 32px; }
+.pend-lista__nome { display: block; font-weight: 600; cursor: pointer; }
+.pend-lista input[type="checkbox"] { accent-color: var(--terminal-primary); width: 16px; height: 16px; }
+
+.pend-chips { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.pend-painel { margin-bottom: 16px; }
+.pend-painel__acoes { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
+#despesas-atrasadas:empty { display: none; }
+
+/* Pílula de fatura vencida na régua de cartões */
+.ct-tile__vencida { align-self: flex-start; margin: 0 0 8px; cursor: pointer; }
+.ct-tile__vencida:hover { filter: brightness(1.15); }
+
+/* Botão primário em destaque ao abrir uma fatura vencida */
+.ds-btn.is-destaque { box-shadow: 0 0 0 3px color-mix(in srgb, var(--terminal-primary) 35%, transparent); animation: ds-destaque 1.6s ease-in-out 3; }
+@keyframes ds-destaque { 50% { box-shadow: 0 0 0 7px color-mix(in srgb, var(--terminal-primary) 12%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .ds-btn.is-destaque { animation: none; } }
+
+@media (max-width: 640px) {
+  .td-pendencias-banner__acoes { width: 100%; }
+  .td-pendencias-banner__acoes .ds-btn { flex: 1 1 auto; justify-content: center; }
+}
