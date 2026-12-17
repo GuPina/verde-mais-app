@@ -8,6 +8,15 @@ let browserOffset = 0
 let browserLimit = 50
 let browserTotal = 0
 
+function escapeHtml(v) {
+  return String(v == null ? '' : v)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
 const QUICK_SQL = [
   { label: 'Usuários', sql: 'SELECT id, nome, email, plano, data_criacao FROM users ORDER BY id DESC LIMIT 50' },
   { label: 'Receitas', sql: 'SELECT * FROM receitas ORDER BY id DESC LIMIT 50' },
@@ -160,9 +169,9 @@ async function loadStats() {
     tc.forEach(function(item, i) {
       tcHtml += '<div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid #1a1a2e;">'
       tcHtml += '<span style="color:var(--terminal-ink-soft);font-size:0.75rem;width:20px;">#' + (i + 1) + '</span>'
-      tcHtml += '<span style="font-size:1.2rem;">' + (item.icone || '🏆') + '</span>'
-      tcHtml += '<span style="flex:1;font-size:0.82rem;">' + (item.titulo || '') + '</span>'
-      tcHtml += '<span class="pill pill-green">' + item.total + 'x</span>'
+      tcHtml += '<span style="font-size:1.2rem;">' + escapeHtml(item.icone || '🏆') + '</span>'
+      tcHtml += '<span style="flex:1;font-size:0.82rem;">' + escapeHtml(item.titulo || '') + '</span>'
+      tcHtml += '<span class="pill pill-green">' + (Number(item.total) || 0) + 'x</span>'
       tcHtml += '</div>'
     })
     tcEl.innerHTML = tcHtml
@@ -181,28 +190,29 @@ function renderUsersTable(users, tbodyId) {
     tbody.innerHTML = '<tr><td colspan="10" style="text-align:center;color:var(--terminal-line-strong);padding:24px;">Nenhum usuário</td></tr>'
     return
   }
+  var safeTbodyId = escapeHtml(tbodyId)
   var html = ''
   for (var i = 0; i < users.length; i++) {
     var user = users[i]
-    var id = user.id
-    var nome = (user.nome || '').replace(/'/g, '')
-    var email = user.email || ''
-    var plano = user.plano || 'free'
+    var id = Number(user.id)
+    var nomeSafe = escapeHtml(user.nome || '')
+    var emailSafe = escapeHtml(user.email || '')
+    var plano = String(user.plano || 'free')
     var planoCls = planoColor(plano)
-    var rec = user.receitas || 0
-    var desp = user.despesas || 0
-    var inv = user.investimentos || 0
-    var metas = user.metas || 0
-    var conq = user.conquistas || 0
-    var dataCad = (user.data_criacao || '').slice(0, 10)
+    var rec = Number(user.receitas) || 0
+    var desp = Number(user.despesas) || 0
+    var inv = Number(user.investimentos) || 0
+    var metas = Number(user.metas) || 0
+    var conq = Number(user.conquistas) || 0
+    var dataCad = escapeHtml(String(user.data_criacao || '').slice(0, 10))
 
     html += '<tr>'
     html += '<td style="color:var(--terminal-ink-soft);">#' + id + '</td>'
-    html += '<td><strong>' + (user.nome || '') + '</strong><br><span style="font-size:0.7rem;color:var(--terminal-ink-soft);">' + email + '</span></td>'
+    html += '<td><strong>' + nomeSafe + '</strong><br><span style="font-size:0.7rem;color:var(--terminal-ink-soft);">' + emailSafe + '</span></td>'
     html += '<td><div style="display:flex;align-items:center;gap:6px;">'
-    html += '<span class="pill ' + planoCls + '" id="pill-' + id + '-' + tbodyId + '">' + plano.toUpperCase() + '</span>'
+    html += '<span class="pill ' + planoCls + '" id="pill-' + id + '-' + safeTbodyId + '">' + escapeHtml(plano.toUpperCase()) + '</span>'
     html += '<button class="btn btn-ghost btn-sm" style="padding:2px 8px;font-size:0.7rem;" title="Alterar plano" '
-    html += 'onclick="openPlanModal(' + id + ', \'' + nome + '\', \'' + plano + '\', \'' + tbodyId + '\')">'
+    html += 'onclick="openPlanModal(' + id + ', \'' + safeTbodyId + '\')">'
     html += '✏️</button>'
     html += '</div></td>'
     html += '<td style="color:#74b9ff;">' + rec + '</td>'
@@ -211,7 +221,7 @@ function renderUsersTable(users, tbodyId) {
     html += '<td style="color:#ffc400;">' + metas + '</td>'
     html += '<td style="color:#fdcb6e;">' + conq + '</td>'
     html += '<td style="color:var(--terminal-ink-soft);font-size:0.75rem;">' + dataCad + '</td>'
-    html += '<td><button class="btn btn-danger btn-sm" onclick="deleteUser(' + id + ', \'' + nome + '\')">'
+    html += '<td><button class="btn btn-danger btn-sm" onclick="deleteUser(' + id + ')">'
     html += '🗑️</button></td>'
     html += '</tr>'
   }
@@ -229,11 +239,14 @@ function filterUsers(q) {
 
 // ─── Deletar usuário ──────────────────────────────────────────────────────────
 async function deleteUser(id, nome) {
-  if (!confirm('Excluir o usuário "' + nome + '" e TODOS os seus dados? Esta ação não pode ser desfeita.')) return
-  var r = await api('/api/user/' + id, { method: 'DELETE' })
+  var userId = Number(id)
+  var userObj = allUsers.find(function(u) { return Number(u.id) === userId })
+  var displayName = nome != null ? nome : (userObj ? userObj.nome : '#' + userId)
+  if (!confirm('Excluir o usuário "' + displayName + '" e TODOS os seus dados? Esta ação não pode ser desfeita.')) return
+  var r = await api('/api/user/' + userId, { method: 'DELETE' })
   if (r.success) {
     toast('Usuário excluído com sucesso!')
-    allUsers = allUsers.filter(function(u) { return u.id !== id })
+    allUsers = allUsers.filter(function(u) { return Number(u.id) !== userId })
     renderUsersTable(allUsers, 'all-users-body')
     renderUsersTable(allUsers.slice(0, 5), 'users-table-body')
   } else {
@@ -242,7 +255,13 @@ async function deleteUser(id, nome) {
 }
 
 // ─── Modal de plano ───────────────────────────────────────────────────────────
-function openPlanModal(userId, nome, planoAtual, tbodyId) {
+function openPlanModal(userId, tbodyIdOrNome, planoAtualArg, tbodyIdArg) {
+  var id = Number(userId)
+  var userObj = allUsers.find(function(u) { return Number(u.id) === id })
+  var nome = tbodyIdArg !== undefined ? tbodyIdOrNome : (userObj ? userObj.nome : '#' + id)
+  var planoAtual = planoAtualArg !== undefined ? planoAtualArg : (userObj ? (userObj.plano || 'free') : 'free')
+  var tbodyId = tbodyIdArg !== undefined ? tbodyIdArg : (tbodyIdOrNome || 'all-users-body')
+
   var old = document.getElementById('plan-modal-overlay')
   if (old) old.remove()
 
@@ -259,7 +278,7 @@ function openPlanModal(userId, nome, planoAtual, tbodyId) {
   var html = '<div style="background:#0f0f1f;border:1px solid #1f2937;border-radius:16px;padding:32px;width:100%;max-width:420px;position:relative;margin:16px;">'
   html += '<button onclick="document.getElementById(\'plan-modal-overlay\').remove()" style="position:absolute;top:12px;right:14px;background:none;border:none;color:var(--terminal-ink-soft);font-size:1.4rem;cursor:pointer;line-height:1;">✕</button>'
   html += '<div style="font-size:1.3rem;font-weight:700;margin-bottom:4px;">👑 Gerenciar Plano</div>'
-  html += '<div style="color:var(--terminal-ink-soft);font-size:0.82rem;margin-bottom:22px;">Usuário: <strong style="color:#e0e0e0;">' + nome + '</strong> <span style="color:var(--terminal-ink-soft);">· ID ' + userId + '</span></div>'
+  html += '<div style="color:var(--terminal-ink-soft);font-size:0.82rem;margin-bottom:22px;">Usuário: <strong style="color:#e0e0e0;">' + escapeHtml(nome) + '</strong> <span style="color:var(--terminal-ink-soft);">· ID ' + id + '</span></div>'
   html += '<div style="font-size:0.75rem;color:var(--terminal-ink-soft);margin-bottom:10px;text-transform:uppercase;letter-spacing:1px;">Selecionar plano</div>'
   html += '<div style="display:flex;flex-direction:column;gap:10px;margin-bottom:22px;">'
 
@@ -277,7 +296,7 @@ function openPlanModal(userId, nome, planoAtual, tbodyId) {
 
   html += '</div>'
   html += '<div style="display:flex;gap:10px;">'
-  html += '<button onclick="savePlan(' + userId + ', \'' + nome + '\', \'' + tbodyId + '\')" id="btn-save-plan" style="flex:1;background:linear-gradient(135deg,#2FBF71,#208040);color:#fff;border:none;border-radius:10px;padding:12px;font-size:0.9rem;font-weight:700;cursor:pointer;">💾 Salvar</button>'
+  html += '<button onclick="savePlan(' + id + ', \'' + escapeHtml(tbodyId) + '\')" id="btn-save-plan" style="flex:1;background:linear-gradient(135deg,#2FBF71,#208040);color:#fff;border:none;border-radius:10px;padding:12px;font-size:0.9rem;font-weight:700;cursor:pointer;">💾 Salvar</button>'
   html += '<button onclick="document.getElementById(\'plan-modal-overlay\').remove()" style="background:rgba(255,255,255,0.07);color:#aaa;border:1px solid var(--terminal-line);border-radius:10px;padding:12px 16px;font-size:0.9rem;cursor:pointer;">Cancelar</button>'
   html += '</div>'
   html += '</div>'
@@ -287,7 +306,8 @@ function openPlanModal(userId, nome, planoAtual, tbodyId) {
   document.body.appendChild(overlay)
 }
 
-async function savePlan(userId, nome, tbodyId) {
+async function savePlan(userId) {
+  var id = Number(userId)
   var selected = document.querySelector('input[name="novo-plano"]:checked')
   if (!selected) { toast('Selecione um plano', false); return }
 
@@ -295,7 +315,7 @@ async function savePlan(userId, nome, tbodyId) {
   var btn = document.getElementById('btn-save-plan')
   if (btn) { btn.textContent = 'Salvando...'; btn.disabled = true }
 
-  var r = await api('/api/user/' + userId + '/plano', {
+  var r = await api('/api/user/' + id + '/plano', {
     method: 'PATCH',
     body: JSON.stringify({ plano: novoPlano })
   })
@@ -303,7 +323,7 @@ async function savePlan(userId, nome, tbodyId) {
   if (r.success) {
     // Atualiza array local
     for (var i = 0; i < allUsers.length; i++) {
-      if (allUsers[i].id === userId) { allUsers[i].plano = novoPlano; break }
+      if (Number(allUsers[i].id) === id) { allUsers[i].plano = novoPlano; break }
     }
     // Fecha modal
     var overlay = document.getElementById('plan-modal-overlay')
@@ -325,10 +345,11 @@ async function loadTables() {
   var listHtml = ''
   var tables = data.tables || []
   tables.forEach(function(t) {
+    var safeT = escapeHtml(String(t).replace(/[^a-zA-Z0-9_]/g, ''))
     listHtml += '<div style="padding:9px 14px;cursor:pointer;font-size:0.82rem;color:var(--terminal-ink-soft);border-bottom:1px solid #1a1a2e;" '
     listHtml += 'onmouseover="this.style.background=\'rgba(47,191,113,0.07)\';this.style.color=\'#2FBF71\'" '
     listHtml += 'onmouseout="this.style.background=\'\';this.style.color=\'#888\'" '
-    listHtml += 'onclick="loadTable(\'' + t + '\')" id="tbl-' + t + '">' + t + '</div>'
+    listHtml += 'onclick="loadTable(\'' + safeT + '\')" id="tbl-' + safeT + '">' + safeT + '</div>'
   })
   list.innerHTML = listHtml
 }
@@ -351,7 +372,7 @@ async function loadTable(name, offset) {
   var data = await api(url)
 
   if (data.error) {
-    document.getElementById('browser-content').innerHTML = '<div style="color:#ff4757;padding:12px">' + data.error + '</div>'
+    document.getElementById('browser-content').innerHTML = '<div style="color:#ff4757;padding:12px">' + escapeHtml(data.error) + '</div>'
     return
   }
 
@@ -368,14 +389,14 @@ async function loadTable(name, offset) {
 
   var cols = Object.keys(rows[0])
   var tableHtml = '<div class="table-wrap"><table><thead><tr>'
-  cols.forEach(function(col) { tableHtml += '<th>' + col + '</th>' })
+  cols.forEach(function(col) { tableHtml += '<th>' + escapeHtml(col) + '</th>' })
   tableHtml += '</tr></thead><tbody>'
   rows.forEach(function(row) {
     tableHtml += '<tr>'
     cols.forEach(function(col) {
       var val = row[col]
       var str = formatCell(val)
-      var title = String(val != null ? val : '').replace(/"/g, '&quot;')
+      var title = escapeHtml(val != null ? val : '')
       tableHtml += '<td title="' + title + '">' + str + '</td>'
     })
     tableHtml += '</tr>'
@@ -393,8 +414,8 @@ async function loadTable(name, offset) {
 function formatCell(v) {
   if (v === null || v === undefined) return '<span style="color:var(--terminal-line);font-style:italic;">null</span>'
   var s = String(v)
-  if (s.length > 60) return s.slice(0, 60) + '…'
-  return s.replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  var cut = s.length > 60 ? s.slice(0, 60) + '…' : s
+  return escapeHtml(cut)
 }
 
 function browserSearch(q) { if (currentTable) loadTable(currentTable, 0) }
@@ -411,21 +432,21 @@ async function runSQL() {
   var data = await api('/api/query', { method: 'POST', body: JSON.stringify({ sql: sql }) })
 
   if (data.error) {
-    el.innerHTML = '<div style="color:#ff4757;margin-top:12px">❌ ' + data.error + '</div>'
+    el.innerHTML = '<div style="color:#ff4757;margin-top:12px">❌ ' + escapeHtml(data.error) + '</div>'
     return
   }
 
   var rows = data.rows || []
   if (rows.length === 0) {
-    el.innerHTML = '<div style="color:var(--terminal-ink-soft);margin-top:12px">Nenhum resultado. (' + (data.count || 0) + ' linhas)</div>'
+    el.innerHTML = '<div style="color:var(--terminal-ink-soft);margin-top:12px">Nenhum resultado. (' + (Number(data.count) || 0) + ' linhas)</div>'
     return
   }
 
   var cols = Object.keys(rows[0])
   var resHtml = '<div style="margin-top:12px;">'
-  resHtml += '<div style="color:var(--terminal-ink-soft);font-size:0.75rem;margin-bottom:8px;">' + data.count + ' resultado(s)</div>'
+  resHtml += '<div style="color:var(--terminal-ink-soft);font-size:0.75rem;margin-bottom:8px;">' + (Number(data.count) || 0) + ' resultado(s)</div>'
   resHtml += '<div class="table-wrap"><table><thead><tr>'
-  cols.forEach(function(col) { resHtml += '<th>' + col + '</th>' })
+  cols.forEach(function(col) { resHtml += '<th>' + escapeHtml(col) + '</th>' })
   resHtml += '</tr></thead><tbody>'
   rows.forEach(function(row) {
     resHtml += '<tr>'
@@ -469,12 +490,12 @@ async function loadConquistas() {
       ? '<span class="pill pill-green">' + r.desbloqueadas + 'x</span>'
       : '<span style="color:var(--terminal-line);">—</span>'
     html += '<tr>'
-    html += '<td style="font-size:1.3rem;text-align:center;">' + (r.icone || '🏆') + '</td>'
-    html += '<td style="font-family:monospace;color:#74b9ff;font-size:0.78rem;">' + (r.codigo || '') + '</td>'
-    html += '<td><strong>' + (r.titulo || '') + '</strong></td>'
-    html += '<td style="color:var(--terminal-ink-soft);max-width:260px;white-space:normal;line-height:1.4;">' + (r.descricao || '') + '</td>'
-    html += '<td style="color:#ffc400;text-align:center;">' + (r.pontos || 0) + '</td>'
-    html += '<td><span class="pill ' + rarCls + '">' + (r.raridade || '') + '</span></td>'
+    html += '<td style="font-size:1.3rem;text-align:center;">' + escapeHtml(r.icone || '🏆') + '</td>'
+    html += '<td style="font-family:monospace;color:#74b9ff;font-size:0.78rem;">' + escapeHtml(r.codigo || '') + '</td>'
+    html += '<td><strong>' + escapeHtml(r.titulo || '') + '</strong></td>'
+    html += '<td style="color:var(--terminal-ink-soft);max-width:260px;white-space:normal;line-height:1.4;">' + escapeHtml(r.descricao || '') + '</td>'
+    html += '<td style="color:#ffc400;text-align:center;">' + (Number(r.pontos) || 0) + '</td>'
+    html += '<td><span class="pill ' + rarCls + '">' + escapeHtml(r.raridade || '') + '</span></td>'
     html += '<td style="text-align:center;">' + desbl + '</td>'
     html += '</tr>'
   })
@@ -488,7 +509,7 @@ function refreshAll() { loadStats(); toast('Dados atualizados!') }
 async function loadMetrics() {
   const data = await api('/api/metricas')
   if (!data || data.error) {
-    document.getElementById('metrics-kpis').innerHTML = '<div style="color:#ff4757;padding:20px;">Erro ao carregar métricas: ' + (data && data.error ? data.error : 'desconhecido') + '</div>'
+    document.getElementById('metrics-kpis').innerHTML = '<div style="color:#ff4757;padding:20px;">Erro ao carregar métricas: ' + escapeHtml(data && data.error ? data.error : 'desconhecido') + '</div>'
     return
   }
 
@@ -618,7 +639,7 @@ async function loadMetrics() {
   const maxFuncs = Math.max(...(funcionalidades || []).map(f => f.cnt), 1)
   funcsEl.innerHTML = (funcionalidades || []).slice(0, 8).map(f => `
     <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
-      <div style="width:90px;font-size:0.78rem;color:var(--terminal-ink-soft);flex-shrink:0;">${f.func}</div>
+      <div style="width:90px;font-size:0.78rem;color:var(--terminal-ink-soft);flex-shrink:0;">${escapeHtml(f.func)}</div>
       <div style="flex:1;height:6px;background:rgba(255,255,255,0.06);border-radius:3px;overflow:hidden;">
         <div style="height:100%;width:${Math.round(f.cnt/maxFuncs*100)}%;background:linear-gradient(90deg,#2FBF71,#059669);border-radius:3px;"></div>
       </div>
@@ -649,7 +670,7 @@ async function loadMetrics() {
     return `
       <div style="margin-bottom:16px;">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-          <div style="font-size:0.82rem;font-weight:600;">${t.icon} ${tgt.label}</div>
+          <div style="font-size:0.82rem;font-weight:600;">${t.icon} ${escapeHtml(tgt.label)}</div>
           <div style="display:flex;align-items:center;gap:12px;">
             <span style="font-size:0.82rem;color:${t.cor};font-weight:700;">${valFmt}</span>
             <span style="font-size:0.72rem;color:var(--terminal-ink-soft);">${metaFmt}</span>

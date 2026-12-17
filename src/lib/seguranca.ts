@@ -58,10 +58,39 @@ export async function validarToken(segredo: string, token: string): Promise<stri
   return sujeito
 }
 
-/** IP do cliente, atravessando os proxies de Cloudflare e Render. */
+/**
+ * IP do cliente atrás de proxy reverso (Render e, opcionalmente, Cloudflare).
+ *
+ * Sem Cloudflare na frente, confiar em `CF-Connecting-IP` ou no primeiro item
+ * de `X-Forwarded-For` permite burlar o rate limit forjando cabeçalhos.
+ * Por padrão, usamos o último IP adicionado pelo proxy confiável em
+ * `X-Forwarded-For` (ou `TRUST_PROXY_HOPS` saltos a partir do fim) e só
+ * aceitamos `CF-Connecting-IP` quando `TRUST_CLOUDFLARE=true`.
+ */
 export function ipDoCliente(c: any): string {
-  return c.req.header('CF-Connecting-IP')
-    || (c.req.header('X-Forwarded-For') || '').split(',')[0].trim()
-    || c.req.header('X-Real-IP')
-    || 'desconhecido'
+  const env = c?.env || {}
+  const trustCf = String(env.TRUST_CLOUDFLARE ?? process.env?.TRUST_CLOUDFLARE ?? '').toLowerCase() === 'true'
+  if (trustCf) {
+    const cfIp = (c.req.header('CF-Connecting-IP') || '').trim()
+    if (cfIp) return cfIp
+  }
+
+  const xff = (c.req.header('X-Forwarded-For') || '')
+    .split(',')
+    .map((s: string) => s.trim())
+    .filter(Boolean)
+  if (xff.length > 0) {
+    const hopsRaw = Number(env.TRUST_PROXY_HOPS ?? process.env?.TRUST_PROXY_HOPS ?? 1)
+    const hops = Number.isFinite(hopsRaw) && hopsRaw >= 1 ? Math.floor(hopsRaw) : 1
+    const idx = Math.max(0, xff.length - hops)
+    return xff[idx]
+  }
+
+  const realIp = (c.req.header('X-Real-IP') || '').trim()
+  if (realIp) return realIp
+
+  const remoteAddr = env?.incoming?.socket?.remoteAddress
+  if (typeof remoteAddr === 'string' && remoteAddr.trim()) return remoteAddr.trim()
+
+  return 'desconhecido'
 }

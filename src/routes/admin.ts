@@ -1,7 +1,7 @@
 import { ativo } from '../lib/ativos'
 import { Hono } from 'hono'
 import { verificarConquistasParaUsuario } from './conquistas'
-import { comparaSegura, emitirToken, validarToken } from '../lib/seguranca'
+import { comparaSegura, emitirToken, ipDoCliente, validarToken } from '../lib/seguranca'
 
 type Bindings = { DB: D1Database; ADMIN_PASSWORD?: string }
 
@@ -45,6 +45,14 @@ admin.use('/*', async (c, next) => {
   return c.redirect('/admin/login')
 })
 
+const JANELA_ADMIN_MIN = 15
+const MAX_FALHAS_ADMIN = 5
+
+function ehHttpsProxy(c: any): boolean {
+  const proto = c.req.header('X-Forwarded-Proto') || new URL(c.req.url).protocol.replace(':', '')
+  return String(proto).split(',')[0].trim().toLowerCase() === 'https'
+}
+
 // ─── GET /admin/login ────────────────────────────────────────────────────────
 admin.get('/login', (c) => c.html(loginPage()))
 
@@ -54,9 +62,20 @@ admin.post('/login', async (c) => {
   const PASS  = c.env.ADMIN_PASSWORD
   if (!PASS) return c.html(loginPage('Painel indisponível: ADMIN_PASSWORD não configurada.'), 503)
 
-  const secureFlag = c.req.url.startsWith('https://') ? '; Secure' : ''
+  const chaveIp = `admin:${ipDoCliente(c)}`
+  const falhasRow = await c.env.DB.prepare(
+    `SELECT COUNT(*) as n FROM tentativas_login
+     WHERE chave = ? AND sucesso = 0 AND criado_em > datetime('now', ?)`
+  ).bind(chaveIp, `-${JANELA_ADMIN_MIN} minutes`).first() as any
+  if (Number(falhasRow?.n || 0) >= MAX_FALHAS_ADMIN) {
+    c.header('Retry-After', String(JANELA_ADMIN_MIN * 60))
+    return c.html(loginPage(`Muitas tentativas de login. Tente novamente em ${JANELA_ADMIN_MIN} minutos.`), 429)
+  }
+
+  const secureFlag = ehHttpsProxy(c) ? '; Secure' : ''
 
   if (comparaSegura(senha, PASS)) {
+    await c.env.DB.prepare('DELETE FROM tentativas_login WHERE chave = ?').bind(chaveIp).run()
     // 8h de validade e o token não permite recuperar a senha.
     const token = await emitirToken(PASS, 'admin', 8 * 60 * 60)
     return new Response(null, {
@@ -67,7 +86,8 @@ admin.post('/login', async (c) => {
       }
     })
   }
-  return c.html(loginPage('Senha incorreta. Tente novamente.'))
+  await c.env.DB.prepare('INSERT INTO tentativas_login (chave, sucesso) VALUES (?, 0)').bind(chaveIp).run()
+  return c.html(loginPage('Senha incorreta. Tente novamente.'), 401)
 })
 
 function loginPage(erro = '') {
@@ -445,18 +465,39 @@ admin.get('/api/tables', async (c) => {
 // ─── GET /admin/api/table/:name ──────────────────────────────────────────────
 admin.get('/api/table/:name', async (c) => {
   const name   = c.req.param('name').replace(/[^a-zA-Z0-9_]/g, '')
-  const limit  = parseInt(c.req.query('limit')  || '100')
-  const offset = parseInt(c.req.query('offset') || '0')
-  const search = c.req.query('search') || ''
+  const limit  = Math.min(Math.max(parseInt(c.req.query('limit')  || '100', 10) || 100, 1), 500)
+  const offset = Math.max(parseInt(c.req.query('offset') || '0', 10) || 0, 0)
+  const search = (c.req.query('search') || '').trim()
+
+  if (!name) return c.json({ error: 'Nome de tabela inválido' }, 400)
 
   try {
-    const countResult = await c.env.DB.prepare(`SELECT COUNT(*) as n FROM ${name}`).first() as any
-    const total = countResult?.n || 0
+    const tabelaExiste = await c.env.DB.prepare(
+      `SELECT table_name FROM information_schema.tables
+       WHERE table_schema = 'public' AND table_type = 'BASE TABLE' AND table_name = ?`
+    ).bind(name).first() as any
+    if (!tabelaExiste) return c.json({ error: 'Tabela não encontrada' }, 404)
 
-    let query = `SELECT * FROM ${name}`
-    if (search) query += ` WHERE CAST(rowid AS TEXT) LIKE ?`
-    query += ` ORDER BY rowid DESC LIMIT ? OFFSET ?`
+    const colsRes = await c.env.DB.prepare(
+      `SELECT column_name FROM information_schema.columns
+       WHERE table_schema = 'public' AND table_name = ?
+       ORDER BY ordinal_position`
+    ).bind(name).all()
+    const cols = (colsRes.results as any[]).map(r => String(r.column_name))
+    const orderExpr = cols.includes('id')
+      ? '"id" DESC'
+      : cols.length > 0
+        ? `"${cols[0].replace(/"/g, '""')}" DESC`
+        : 'ctid DESC'
 
+    const whereClause = search ? ` WHERE LOWER(CAST(t AS TEXT)) LIKE LOWER(?)` : ''
+    const countParams = search ? [`%${search}%`] : []
+    const countResult = await c.env.DB.prepare(
+      `SELECT COUNT(*) as n FROM "${name}" t${whereClause}`
+    ).bind(...countParams).first() as any
+    const total = Number(countResult?.n || 0)
+
+    const query = `SELECT * FROM "${name}" t${whereClause} ORDER BY ${orderExpr} LIMIT ? OFFSET ?`
     const params = search ? [`%${search}%`, limit, offset] : [limit, offset]
     const result = await c.env.DB.prepare(query).bind(...params).all()
     return c.json({ rows: result.results, total, limit, offset })
