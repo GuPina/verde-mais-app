@@ -200,6 +200,9 @@
   const ICONE_TIPO = { despesa: 'fa-arrow-down', receita: 'fa-arrow-up', cartao: 'fa-credit-card', meta: 'fa-bullseye', recorrencia: 'fa-rotate', financiamento: 'fa-file-invoice-dollar' }
   const ORDEM_GRUPO = ['Despesa', 'Receita', 'Cartão', 'Meta', 'Contrato']
 
+  /** Agrupa os itens por tipo na ordem fixa da tela. A mesma ordem vale para o DOM e para est.flat. */
+  const agruparDados = (itens) => ORDEM_GRUPO.map(g => ({ g, itens: itens.filter(x => x.grupo === g) })).filter(x => x.itens.length)
+
   const rotaDoServidor = (r) => {
     const s = String(r ?? '').replace(/^#/, '').trim()
     return /^[a-z0-9\/-]+$/i.test(s) ? s : ''
@@ -279,7 +282,9 @@
 
     const dados = est.dados
     const mostraDados = est.q.trim().length >= 2
-    est.flat = [...est.ir, ...est.acoes, ...(mostraDados ? dados.itens : [])]
+    const porGrupo = mostraDados ? agruparDados(dados.itens) : []
+    // Índice do DOM (data-i) e est.flat precisam andar juntos: dados na ordem dos grupos, não da API.
+    est.flat = [...est.ir, ...est.acoes, ...porGrupo.flatMap(x => x.itens)]
     if (est.sel >= est.flat.length) est.sel = Math.max(0, est.flat.length - 1)
 
     let i = 0
@@ -299,7 +304,6 @@
       const spin = dados.carregando ? '<span class="ds-cmd__spin" role="status" aria-label="Buscando"></span>' : ''
       let corpo = ''
       if (dados.itens.length) {
-        const porGrupo = ORDEM_GRUPO.map(g => ({ g, itens: dados.itens.filter(x => x.grupo === g) })).filter(x => x.itens.length)
         corpo = porGrupo.map(x => `<span class="ds-cmd__sub">${esc(x.g)}</span>${x.itens.map(it => linha(it, i++)).join('')}`).join('')
       } else if (dados.erro) {
         corpo = '<p class="ds-cmd__dica">Não consegui buscar agora. Tente de novo em instantes.</p>'
@@ -542,6 +546,8 @@
     abrir, fechar, abrirNovidades, fecharNovidades, topbarHtml,
     CHANGELOG, SINONIMOS, ACOES,
     // Para teste: o que a busca local devolve, sem desenhar nada.
+    _agruparDados: agruparDados,
+    _flat: () => est.flat,
     _local: (q) => { filtrarLocal(q); return { ir: est.ir.map(x => x.rota), acoes: est.acoes.map(x => x.id) } },
   }
 })()
