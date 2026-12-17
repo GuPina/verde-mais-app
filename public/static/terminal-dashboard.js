@@ -379,6 +379,9 @@
         const recommendationCount = (data.acoes_para_hoje || []).length
         const categoriesTotal = (data.categorias_despesas || []).reduce((sum, item) => sum + Number(item.total || 0), 0)
         const patrimoineTone = Number(resumo.patrimonio_liquido || 0) >= 0 ? 'positive' : 'negative'
+        // Pendências de meses anteriores: guarda para o selo do menu e a faixa.
+        const pendencias = window.VMPendencias
+        pendencias?.set(data.pendencias_passadas)
 
         content.innerHTML = `<div class="td-dashboard">
           <header class="td-dashboard__header">
@@ -392,6 +395,8 @@
               <button class="ds-btn ds-btn--primary" onclick="VM.abrirLancamentoRapido()"><i class="fas fa-plus"></i> Novo lançamento</button>
             </div>
           </header>
+
+          ${pendencias?.bannerHtml(data.pendencias_passadas) || ''}
 
           <section class="td-period" aria-label="Filtro de período">
             <button onclick="VMTerminalDashboard.shiftPeriod(-1)" aria-label="Mês anterior"><i class="fas fa-chevron-left"></i></button>

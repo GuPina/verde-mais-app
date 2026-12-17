@@ -1355,168 +1355,11 @@ const VM = {
             <span style="font-size:1.2rem;font-weight:800;">verde<span style="opacity:.55;">mais</span></span>
           </div>
           
-          <nav style="overflow-y:auto;flex:1;padding-bottom:8px;" id="sidebar-nav">
-
-            <!-- ── GRUPO 1: PRINCIPAL ──────────────────────── -->
-            <div class="nav-group-header" onclick="VM.toggleNavGroup('grp-principal')" style="display:flex;align-items:center;justify-content:space-between;font-size:0.68rem;color:#64748b;letter-spacing:1.5px;text-transform:uppercase;padding:8px 14px;font-weight:700;cursor:pointer;user-select:none;transition:color 0.2s;" onmouseover="this.style.color='#2FBF71'" onmouseout="this.style.color='#64748b'">
-              <span>Principal</span><i class="fas fa-chevron-down" id="chevron-grp-principal" style="font-size:0.6rem;transition:transform 0.25s;"></i>
-            </div>
-            <div id="grp-principal" class="nav-group-items">
-              <a class="nav-item active" id="nav-dashboard" onclick="VM.navigate('dashboard')">
-                <span class="nav-icon"><i class="fas fa-chart-pie"></i></span> Dashboard
-              </a>
-              <a class="nav-item" id="nav-receitas" onclick="VM.navigate('receitas')">
-                <span class="nav-icon"><i class="fas fa-arrow-up" style="color:#2FBF71;"></i></span> Receitas
-              </a>
-              <a class="nav-item" id="nav-despesas" onclick="VM.navigate('despesas')">
-                <span class="nav-icon"><i class="fas fa-arrow-down" style="color:#ff6b6b;"></i></span> Despesas
-              </a>
-              <a class="nav-item" id="nav-cartoes" onclick="VM.navigate('cartoes')">
-                <span class="nav-icon"><i class="fas fa-credit-card" style="color:#74b9ff;"></i></span> Cartões
-              </a>
-            </div>
-
-            <!-- ── GRUPO 2: PLANEJAMENTO ───────────────────── -->
-            <div class="nav-group-header" onclick="VM.toggleNavGroup('grp-planejamento')" style="display:flex;align-items:center;justify-content:space-between;font-size:0.68rem;color:#64748b;letter-spacing:1.5px;text-transform:uppercase;padding:8px 14px;font-weight:700;cursor:pointer;user-select:none;transition:color 0.2s;" onmouseover="this.style.color='#2FBF71'" onmouseout="this.style.color='#64748b'">
-              <span>Planejamento</span><i class="fas fa-chevron-down" id="chevron-grp-planejamento" style="font-size:0.6rem;transition:transform 0.25s;"></i>
-            </div>
-            <div id="grp-planejamento" class="nav-group-items">
-              <a class="nav-item" id="nav-metas" onclick="VM.navigate('metas')">
-                <span class="nav-icon"><i class="fas fa-bullseye" style="color:#f59e0b;"></i></span> Metas
-              </a>
-              <a class="nav-item" id="nav-orcamentos" onclick="VM.navigate('orcamentos')">
-                <span class="nav-icon"><i class="fas fa-sliders-h" style="color:#a78bfa;"></i></span> Orçamentos
-              </a>
-              <a class="nav-item" id="nav-recorrencias" onclick="VM.navigate('recorrencias')">
-                <span class="nav-icon"><i class="fas fa-sync-alt" style="color:#60a5fa;"></i></span> Recorrências
-              </a>
-              <a class="nav-item" id="nav-lembretes" onclick="VM.navigate('lembretes')">
-                <span class="nav-icon"><i class="fas fa-bell" style="color:#fbbf24;"></i></span> Lembretes
-                <span id="badge-lembretes" style="display:none;margin-left:auto;background:#ffc400;color:#000;font-size:0.65rem;padding:2px 7px;border-radius:50px;font-weight:700;"></span>
-              </a>
-              <a class="nav-item" id="nav-desafio-52" onclick="VM.navigate('desafio-52')">
-                <span class="nav-icon">🎯</span> Desafio 52 Semanas
-              </a>
-            </div>
-
-            <!-- ── GRUPO 3: PATRIMÔNIO & DÍVIDAS ──────────── -->
-            <div class="nav-group-header" onclick="VM.toggleNavGroup('grp-patrimonio')" style="display:flex;align-items:center;justify-content:space-between;font-size:0.68rem;color:#64748b;letter-spacing:1.5px;text-transform:uppercase;padding:8px 14px;font-weight:700;cursor:pointer;user-select:none;transition:color 0.2s;" onmouseover="this.style.color='#2FBF71'" onmouseout="this.style.color='#64748b'">
-              <span>Patrimônio & Dívidas</span><i class="fas fa-chevron-down" id="chevron-grp-patrimonio" style="font-size:0.6rem;transition:transform 0.25s;"></i>
-            </div>
-            <div id="grp-patrimonio" class="nav-group-items">
-              <a class="nav-item" id="nav-investimentos" onclick="VM.navigate('investimentos')">
-                <span class="nav-icon"><i class="fas fa-chart-line" style="color:#34d399;"></i></span> Invest. & Patrimônio
-              </a>
-              <a class="nav-item" id="nav-analise-cartoes" onclick="VM.navigate('analise-cartoes')">
-                <span class="nav-icon">📉</span> Análise de Cartões
-              </a>
-              <a class="nav-item" id="nav-aportes" onclick="VM.navigate('aportes')">
-                <span class="nav-icon">💰</span> Aportes
-              </a>
-              <a class="nav-item" id="nav-reserva" onclick="VM.navigate('reserva')">
-                <span class="nav-icon"><i class="fas fa-shield-alt" style="color:#2FBF71;"></i></span> Reserva de Emergência
-              </a>
-              <a class="nav-item" id="nav-reservas-esp" onclick="VM.navigate('reservas-esp')">
-                <span class="nav-icon">🛡️</span> Minhas Reservas
-              </a>
-              <a class="nav-item" id="nav-financiamentos" onclick="VM.navigate('financiamentos')">
-                <span class="nav-icon"><i class="fas fa-home" style="color:#fb923c;"></i></span> Financiamentos
-              </a>
-              <a class="nav-item" id="nav-emprestimos" onclick="VM.navigate('emprestimos')">
-                <span class="nav-icon"><i class="fas fa-hand-holding-usd" style="color:#f87171;"></i></span> Empréstimos
-              </a>
-              <a class="nav-item" id="nav-antecipacao" onclick="VM.navigate('antecipacao')">
-                <span class="nav-icon"><i class="fas fa-bolt" style="color:#fbbf24;"></i></span> Antecipação de Contas
-              </a>
-              <a class="nav-item" id="nav-recebimentos-parcelados" onclick="VM.navigate('recebimentos-parcelados')">
-                <span class="nav-icon"><i class="fas fa-receipt" style="color:#34d399;"></i></span> Recebimentos Parcelados
-              </a>
-            </div>
-
-            <!-- ── GRUPO 4: ANÁLISES ───────────────────────── -->
-            <div class="nav-group-header" onclick="VM.toggleNavGroup('grp-analises')" style="display:flex;align-items:center;justify-content:space-between;font-size:0.68rem;color:#64748b;letter-spacing:1.5px;text-transform:uppercase;padding:8px 14px;font-weight:700;cursor:pointer;user-select:none;transition:color 0.2s;" onmouseover="this.style.color='#2FBF71'" onmouseout="this.style.color='#64748b'">
-              <span>Análises</span><i class="fas fa-chevron-down" id="chevron-grp-analises" style="font-size:0.6rem;transition:transform 0.25s;"></i>
-            </div>
-            <div id="grp-analises" class="nav-group-items">
-              <a class="nav-item" id="nav-ia" onclick="VM.navigate('ia')">
-                <span class="nav-icon"><i class="fas fa-brain" style="color:#c084fc;"></i></span> Diagnóstico 360° ✨
-              </a>
-              <a class="nav-item" id="nav-projecao" onclick="VM.navigate('projecao')">
-                <span class="nav-icon"><i class="fas fa-chart-area" style="color:#818cf8;"></i></span> Projeção Financeira
-              </a>
-              <a class="nav-item" id="nav-comparativo" onclick="VM.navigate('comparativo')">
-                <span class="nav-icon"><i class="fas fa-exchange-alt" style="color:#67e8f9;"></i></span> Comparativo Mensal
-              </a>
-              <a class="nav-item" id="nav-relatorios" onclick="VM.navigate('relatorios')">
-                <span class="nav-icon"><i class="fas fa-file-alt" style="color:#94a3b8;"></i></span> Relatórios
-              </a>
-              <a class="nav-item" id="nav-simulacao" onclick="VM.navigate('simulacao')">
-                <span class="nav-icon"><i class="fas fa-calculator" style="color:#fcd34d;"></i></span> Simulações
-              </a>
-              <a class="nav-item" id="nav-regra-503020" onclick="VM.navigate('regra-503020')">
-                <span class="nav-icon">⚖️</span> Regra 50/30/20
-              </a>
-              <a class="nav-item" id="nav-amortizacao" onclick="VM.navigate('amortizacao')">
-                <span class="nav-icon">🏦</span> Simulador Amortização
-              </a>
-            </div>
-
-            <!-- ── GRUPO 5: INTELIGÊNCIA ───────────────────── -->
-            <div class="nav-group-header" onclick="VM.toggleNavGroup('grp-inteligencia')" style="display:flex;align-items:center;justify-content:space-between;font-size:0.68rem;color:#64748b;letter-spacing:1.5px;text-transform:uppercase;padding:8px 14px;font-weight:700;cursor:pointer;user-select:none;transition:color 0.2s;" onmouseover="this.style.color='#2FBF71'" onmouseout="this.style.color='#64748b'">
-              <span>Inteligência</span><i class="fas fa-chevron-down" id="chevron-grp-inteligencia" style="font-size:0.6rem;transition:transform 0.25s;"></i>
-            </div>
-            <div id="grp-inteligencia" class="nav-group-items">
-              <a class="nav-item" id="nav-assistente" onclick="VM.navigate('assistente')">
-                <span class="nav-icon">🤖</span> Assistente IA
-              </a>
-              <a class="nav-item" id="nav-assinaturas-fantasma" onclick="VM.navigate('assinaturas-fantasma')">
-                <span class="nav-icon">👻</span> Assinaturas Fantasma
-              </a>
-              <a class="nav-item" id="nav-compras-fantasma" onclick="VM.navigate('compras-fantasma')">
-                <span class="nav-icon">🛍️</span> Compras Fantasma
-              </a>
-              <a class="nav-item" id="nav-organizador" onclick="VM.navigate('organizador')">
-                <span class="nav-icon">🗂️</span> Central de Organização
-              </a>
-              <a class="nav-item" id="nav-tags" onclick="VM.navigate('tags')">
-                <span class="nav-icon"><i class="fas fa-tags" style="color:#a3e635;"></i></span> Tags & Filtros
-              </a>
-              <a class="nav-item" id="nav-alertas-cartao" onclick="VM.navigate('alertas-cartao')">
-                <span class="nav-icon"><i class="fas fa-exclamation-triangle" style="color:#fb923c;"></i></span> Alertas de Cartão
-                <span id="badge-alertas-cartao" style="display:none;margin-left:auto;background:#F43F5E;color:#fff;font-size:0.65rem;padding:2px 7px;border-radius:50px;font-weight:700;"></span>
-              </a>
-              <a class="nav-item" id="nav-importacao" onclick="VM.navigate('importacao')">
-                <span class="nav-icon"><i class="fas fa-file-import" style="color:#38bdf8;"></i></span> Importar CSV
-              </a>
-              <a class="nav-item" id="nav-despesas-compartilhadas" onclick="VM.navigate('despesas-compartilhadas')">
-                <span class="nav-icon"><i class="fas fa-users" style="color:#a78bfa;"></i></span> Despesas Compartilhadas
-                <span id="badge-desp-comp" style="display:none;margin-left:auto;background:#a78bfa;color:#000;font-size:0.65rem;padding:2px 7px;border-radius:50px;font-weight:700;"></span>
-              </a>
-            </div>
-
-            <!-- ── GRUPO 6: PERFIL & CONQUISTAS ───────────── -->
-            <div class="nav-group-header" onclick="VM.toggleNavGroup('grp-perfil')" style="display:flex;align-items:center;justify-content:space-between;font-size:0.68rem;color:#64748b;letter-spacing:1.5px;text-transform:uppercase;padding:8px 14px;font-weight:700;cursor:pointer;user-select:none;transition:color 0.2s;" onmouseover="this.style.color='#2FBF71'" onmouseout="this.style.color='#64748b'">
-              <span>Conquistas</span><i class="fas fa-chevron-down" id="chevron-grp-perfil" style="font-size:0.6rem;transition:transform 0.25s;"></i>
-            </div>
-            <div id="grp-perfil" class="nav-group-items">
-              <a class="nav-item" id="nav-conquistas" onclick="VM.navigate('conquistas')">
-                <span class="nav-icon"><i class="fas fa-trophy" style="color:#fbbf24;"></i></span> Conquistas
-                <span id="badge-conquistas" style="display:none;margin-left:auto;background:#2FBF71;color:#000;font-size:0.65rem;padding:2px 7px;border-radius:50px;font-weight:700;"></span>
-              </a>
-            </div>
-
+          <nav style="overflow-y:auto;flex:1;padding-bottom:8px;" id="sidebar-nav" aria-label="Menu principal">
+            ${window.VMNav.menuHtml()}
           </nav>
-          
-          <div class="sidebar-user" onclick="VM.navigate('perfil')">
-            <div style="display:flex;align-items:center;gap:10px;">
-              <div style="width:36px;height:36px;background:${avatarColor};border-radius:10px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:0.9rem;flex-shrink:0;">${initials}</div>
-              <div style="flex:1;min-width:0;">
-                <div style="font-size:0.85rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${userName}</div>
-                <div style="font-size:0.72rem;color:var(--terminal-ink-soft);">${this.user?.plano || 'Free'}</div>
-              </div>
-              <i class="fas fa-cog" style="color:var(--terminal-ink-soft);font-size:0.75rem;"></i>
-            </div>
-          </div>
+
+          ${window.VMNav.rodapeHtml(this.user, avatarColor, initials)}
         </aside>
 
         <!-- MAIN -->
@@ -1548,7 +1391,8 @@ const VM = {
               </button>
             </div>
           </header>
-          
+          <div id="ds-subtabs" class="ds-subtabs" hidden></div>
+
           <main class="page-content" id="page-content">
             <div class="empty-state">
               <div class="empty-icon">💚</div>
@@ -1562,31 +1406,7 @@ const VM = {
       <div class="sidebar-overlay" id="sidebar-overlay" onclick="VM.closeSidebar()"></div>
 
       <!-- BLOCO 9: Bottom Navigation Bar (mobile) -->
-      <nav class="bottom-nav" id="bottom-nav">
-        <button class="bottom-nav-item" id="bnav-dashboard" onclick="VM.navigate('dashboard')">
-          <i class="fas fa-home"></i>
-          <span>Início</span>
-        </button>
-        <button class="bottom-nav-item" id="bnav-despesas" onclick="VM.navigate('despesas')">
-          <i class="fas fa-minus-circle"></i>
-          <span>Despesas</span>
-        </button>
-        <!-- Botão central de lançamento rápido -->
-        <button class="bottom-nav-item bottom-nav-fab" onclick="VM.abrirLancamentoRapido()" title="Lançamento rápido" style="position:relative;top:-16px;">
-          <div style="width:52px;height:52px;background:linear-gradient(135deg,#2FBF71,#059669);border-radius:50%;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 16px rgba(47,191,113,0.45);border:3px solid var(--bg-main,#0f172a);">
-            <i class="fas fa-plus" style="color:#fff;font-size:1.2rem;"></i>
-          </div>
-          <span style="margin-top:2px;">Lançar</span>
-        </button>
-        <button class="bottom-nav-item" id="bnav-metas" onclick="VM.navigate('metas')">
-          <i class="fas fa-bullseye"></i>
-          <span>Metas</span>
-        </button>
-        <button class="bottom-nav-item" id="bnav-menu" onclick="VM.toggleSidebarMobile()">
-          <i class="fas fa-th-large"></i>
-          <span>Menu</span>
-        </button>
-      </nav>
+      ${window.VMNav.barraInferiorHtml()}
 
       <div id="toast-container" class="toast-container"></div>
       <div id="modal-container"></div>
@@ -1711,27 +1531,6 @@ const VM = {
     if (sidebar) sidebar.classList.remove('open')
     if (overlay) overlay.classList.remove('visible')
     document.body.style.overflow = ''
-  },
-
-  // ── Grupos colapsáveis da sidebar ────────────────────────────────────────
-  _navGroupsCollapsed: {},
-
-  toggleNavGroup(groupId) {
-    const el = document.getElementById(groupId)
-    const chevron = document.getElementById('chevron-' + groupId)
-    if (!el) return
-    const isCollapsed = this._navGroupsCollapsed[groupId]
-    if (isCollapsed) {
-      el.style.maxHeight = el.scrollHeight + 'px'
-      el.style.opacity = '1'
-      if (chevron) chevron.style.transform = 'rotate(0deg)'
-      this._navGroupsCollapsed[groupId] = false
-    } else {
-      el.style.maxHeight = '0'
-      el.style.opacity = '0'
-      if (chevron) chevron.style.transform = 'rotate(-90deg)'
-      this._navGroupsCollapsed[groupId] = true
-    }
   },
 
   // ── Mobile: abre sidebar pelo botão Menu do bottom nav ───────────────────
@@ -2053,6 +1852,15 @@ const VM = {
       if (badgeLemb && lembretes.urgentes > 0) { badgeLemb.textContent = lembretes.urgentes; badgeLemb.style.display = 'inline'; }
       // Badge de conquistas é atualizado pelo checkNovasConquistas — sem duplicidade
     } catch { }
+    // Pendências do passado (selos de Lançamentos e Cartões). Fica para depois
+    // do primeiro desenho: o Dashboard já alimenta o cache quando é a tela aberta.
+    setTimeout(() => window.VMPendencias?.carregar(), 2500)
+    // Itens urgentes da Central de Organização.
+    this.api('GET', 'organizador/resumo').then(r => {
+      const b = document.getElementById('badge-organizador')
+      const n = Number(r?.urgentes) || 0
+      if (b) { b.textContent = n > 99 ? '99+' : String(n); b.style.display = n > 0 ? 'inline-block' : 'none' }
+    }).catch(() => {})
   },
 
   /**
@@ -2133,6 +1941,9 @@ const VM = {
   fecharAlertaConquista() { this._fecharOverlayConquista() },
 
   navigate(page) {
+    // Apelidos de rota (diagnostico → ia, planos → perfil): resolvidos aqui,
+    // então URL, histórico e menu sempre falam a rota canônica.
+    page = window.VMNav?.alias?.(page) || page
     // Marca esta navegação. Toda leitura iniciada antes daqui vira obsoleta e
     // é descartada em api() — ver a explicação lá.
     this._navSeq = (this._navSeq || 0) + 1
@@ -2145,60 +1956,9 @@ const VM = {
     }
     // ────────────────────────────────────────────────────────────────────────
     this.currentPage = page
-    document.body.classList.toggle('terminal-dashboard-active', ['dashboard', 'receitas', 'despesas', 'cartoes', 'metas', 'orcamentos', 'recorrencias', 'lembretes', 'desafio-52', 'investimentos', 'analise-cartoes', 'aportes', 'reserva', 'reservas-esp', 'financiamentos', 'emprestimos', 'antecipacao', 'recebimentos-parcelados', 'ia', 'projecao', 'comparativo', 'relatorios', 'simulacao', 'regra-503020', 'amortizacao', 'perfil', 'alertas-cartao', 'despesas-compartilhadas', 'conquistas', 'tags', 'organizador', 'assinaturas-fantasma', 'compras-fantasma', 'importacao', 'assistente'].includes(page))
-    document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'))
-    const navEl = document.getElementById(`nav-${page}`)
-    if (navEl) navEl.classList.add('active')
-
-    // Bloco 9.10: atualizar item ativo da bottom navigation bar
-    const bnavMap = { dashboard: 'bnav-dashboard', despesas: 'bnav-despesas', receitas: 'bnav-receitas', metas: 'bnav-metas', assistente: 'bnav-assistente' }
-    document.querySelectorAll('.bottom-nav-item').forEach(el => el.classList.remove('active'))
-    const bnavKey = Object.keys(bnavMap).find(k => page === k || page.startsWith(k))
-    const bnavId = bnavMap[bnavKey || page] || bnavMap[page]
-    if (bnavId) { const bEl = document.getElementById(bnavId); if (bEl) bEl.classList.add('active') }
-
-    const titles = {
-      dashboard: ['Dashboard', 'Visão geral das suas finanças'],
-      receitas: ['Receitas', 'Controle de entradas'],
-      despesas: ['Despesas', 'Controle de saídas e gastos'],
-      cartoes: ['Cartões', 'Controle de faturas e limites'],
-      metas: ['Metas Financeiras', 'Seus objetivos e conquistas'],
-      orcamentos: ['Orçamentos por Categoria', 'Controle proativo dos seus gastos'],
-      recorrencias: ['Recorrências Automáticas', 'Despesas e receitas fixas do mês'],
-      lembretes: ['Lembretes', 'Contas e vencimentos'],
-      investimentos: ['Investimentos & Patrimônio', 'Carteira, bens materiais e dívidas'],
-      reserva: ['Reserva de Emergência', 'Sua proteção financeira'],
-      financiamentos: ['Financiamentos', 'Imóveis e financiamentos'],
-      emprestimos: ['Empréstimos', 'Controle de dívidas'],
-      relatorios: ['Relatórios', 'Análise detalhada'],
-      comparativo: ['Comparativo Mensal 📊', 'Evolução mês a mês por categoria'],
-      projecao: ['Projeção Financeira 🔮', 'Veja seu futuro financeiro'],
-      simulacao: ['Simulações', 'Projeções de investimento'],
-      ia: ['Diagnóstico Financeiro 360° ✨', 'Análise completa em 5 módulos • Hierarquia CFP®'],
-      conquistas: ['Conquistas', 'Sua evolução financeira'],
-      perfil: ['Meu Perfil', 'Configurações da conta'],
-      tags: ['Tags & Filtros 🏷️', 'Organize suas despesas com etiquetas'],
-      'organizador': ['🗂️ Central de Organização', 'Uma pergunta por vez — arrume uma vez, vale para sempre'],
-      'alertas-cartao': ['⚠️ Alertas de Cartão', 'Fatura próxima, limite alto, cobrança duplicada'],
-      'reservas-esp': ['🛡️ Minhas Reservas', 'Múltiplas reservas por objetivos específicos'],
-      'assinaturas-fantasma': ['👻 Assinaturas Fantasma', 'Detecte gastos recorrentes esquecidos'],
-      'compras-fantasma': ['🛍️ Compras Fantasma', 'Identifique gastos impulsivos e desnecessários'],
-      'regra-503020': ['⚖️ Regra 50/30/20', 'Equilíbrio das suas finanças pessoais'],
-      'desafio-52': ['🎯 Desafio 52 Semanas', 'Poupe R$ 1.378 ao longo do ano'],
-      'amortizacao': ['🏦 Simulador de Amortização', 'Compare cenários e economize em juros'],
-      'assistente': ['🤖 Assistente VerdeMais', 'Tire dúvidas sobre suas finanças com IA'],
-      'importacao': ['📥 Importar CSV', 'Importe extratos de receitas e despesas'],
-      'despesas-compartilhadas': ['👥 Despesas Compartilhadas', 'Divida despesas com amigos e família'],
-      'aportes': ['Aportes', 'O que saiu da conta e virou patrimônio'],
-      'analise-cartoes': ['Análise de Cartões', 'Evolução da fatura, uso do limite e parcelas futuras'],
-      'antecipacao': ['Antecipação de Contas', 'Pague antes, pague menos juros'],
-      'recebimentos-parcelados': ['Recebimentos Parcelados', 'Vendas e contratos que você recebe em parcelas'],
-      'compras-fantasma/custo': ['Custo de Oportunidade', 'Quanto os gastos por impulso poderiam render']
-    }
-
-    const [title, sub] = titles[page] || ['', '']
-    if (document.getElementById('page-title')) document.getElementById('page-title').textContent = title
-    if (document.getElementById('page-sub')) document.getElementById('page-sub').textContent = sub
+    document.body.classList.toggle('terminal-dashboard-active', ['dashboard', 'receitas', 'despesas', 'cartoes', 'metas', 'orcamentos', 'recorrencias', 'lembretes', 'desafio-52', 'investimentos', 'analise-cartoes', 'aportes', 'reserva', 'reservas-esp', 'financiamentos', 'emprestimos', 'antecipacao', 'recebimentos-parcelados', 'ia', 'projecao', 'comparativo', 'relatorios', 'simulacao', 'regra-503020', 'amortizacao', 'perfil', 'alertas-cartao', 'despesas-compartilhadas', 'conquistas', 'tags', 'organizador', 'assinaturas-fantasma', 'compras-fantasma', 'compras-fantasma/custo', 'importacao', 'assistente'].includes(page))
+    // Item do menu, barra inferior, sub-abas e título da topbar (terminal-nav.js).
+    window.VMNav.aplicar(page)
 
     history.pushState({}, '', `/app/${page}`)
 
@@ -4072,6 +3832,8 @@ const VM = {
            nada a dizer — ninguém precisa de um aviso permanente. -->
       <div id="despesas-aviso-org"></div>
       <div id="despesas-juros"></div>
+      <!-- Chip "Atrasadas (N)" + painel de pendências de meses anteriores (terminal-pendencias.js) -->
+      <div id="despesas-atrasadas"></div>
 
       <!-- Cards de métricas (skeleton inicial) -->
       <div id="despesas-metricas" class="tf-kpi-grid" style="display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:20px;">
@@ -4194,6 +3956,7 @@ const VM = {
     `
 
     this.carregarDespesas()
+    window.VMPendencias?.pintarDespesas()
     // Carregar cartões e tags nos filtros
     this._carregarCartoesNoFiltroDesp()
     this._carregarTagsNoFiltroDesp()
@@ -4790,7 +4553,11 @@ const VM = {
   },
 
   modalPagarDespesa(id) {
-    const hoje = new Date().toISOString().split('T')[0]
+    const hoje = window.VMPendencias?.hojeISO?.() || new Date().toISOString().split('T')[0]
+    // Conta de mês anterior (vinda das pendências do passado): a data sugerida é o
+    // vencimento original, para não somá-la nos gastos deste mês.
+    const pend = window.VMPendencias?.get?.()?.despesas?.find(d => String(d.id) === String(id))
+    const sugerida = String(pend?.data_pagamento_sugerida || '').slice(0, 10) || hoje
     document.getElementById('modal-container').innerHTML = `
       <div class="modal-overlay" onclick="VM.closeModal(event)">
         <div class="modal" style="max-width:400px;">
@@ -4804,7 +4571,8 @@ const VM = {
           <form id="pagar-despesa-form">
             <div class="form-group">
               <label class="form-label">Data de pagamento</label>
-              <input type="date" id="pagar-despesa-data" class="form-input" value="${hoje}" required>
+              <input type="date" id="pagar-despesa-data" class="form-input" value="${sugerida}" max="${hoje}" required>
+              ${sugerida !== hoje ? `<p class="ds-micro" style="margin-top:6px;">Usamos a data de vencimento original (${window.VMPendencias.fmtData(sugerida)}) como padrão para não somar uma conta antiga nos seus gastos deste mês. Se você pagou hoje ou em outro dia, basta ajustar a data acima. <a href="#" data-action="baixa-usar-hoje">Usar hoje</a></p>` : ''}
             </div>
             <div style="display:flex;gap:10px;margin-top:16px;">
               <button type="button" onclick="VM.closeModal()" class="btn-secondary" style="flex:1;justify-content:center;">Cancelar</button>
@@ -4827,6 +4595,9 @@ const VM = {
       this.toast('✅ Despesa paga! Limite do cartão restaurado automaticamente.')
       this.closeModal()
       this.carregarDespesas()
+      // A conta pode ter saído das pendências do passado: refaz chip e selos.
+      window.VMPendencias?.invalidar()
+      window.VMPendencias?.carregar(true).then(() => window.VMPendencias?.pintarDespesas())
     } catch(e) {
       this.toast(e.response?.data?.error || 'Erro ao atualizar', 'error')
     }
@@ -9914,15 +9685,7 @@ const VM = {
       const { alertas, total_nao_lidos } = r
 
       // Atualizar badge no nav
-      const badge = document.getElementById('badge-alertas-cartao')
-      if (badge) {
-        if (total_nao_lidos > 0) {
-          badge.style.display = 'inline-block'
-          badge.textContent = total_nao_lidos
-        } else {
-          badge.style.display = 'none'
-        }
-      }
+      this._pintarBadgeCartoes(total_nao_lidos || 0)
 
       if (!alertas || alertas.length === 0) {
         cont.innerHTML = `
@@ -10009,10 +9772,9 @@ const VM = {
       await this.carregarAlertasCartao()
       const r = await this.api('GET', 'alertas-cartao').catch(() => null)
       if (r) {
-        const badge = document.getElementById('badge-alertas-cartao')
         const topBadge = document.getElementById('topbar-badge-alertas')
         const total = r.total_nao_lidos || 0
-        if (badge) { badge.textContent = total; badge.style.display = total > 0 ? 'inline-block' : 'none' }
+        this._pintarBadgeCartoes(total)
         if (topBadge) { topBadge.textContent = total; topBadge.style.display = total > 0 ? 'inline-block' : 'none' }
       }
     } catch (e) {
@@ -10024,8 +9786,7 @@ const VM = {
     try {
       await this.api('PATCH', 'alertas-cartao/todos-lidos', {})
       this.toast('Todos os alertas marcados como lidos ✅', 'success')
-      const badge = document.getElementById('badge-alertas-cartao')
-      if (badge) badge.style.display = 'none'
+      this._pintarBadgeCartoes(0)
       await this.carregarAlertasCartao()
     } catch (e) {
       this.toast('Erro ao atualizar alertas', 'error')
@@ -17328,13 +17089,28 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
     setTimeout(() => this.atualizarBadgeAlertasCartao(), 5000)
   },
 
+  /**
+   * Selo do item Cartões no menu: o maior entre alertas não lidos e faturas
+   * vencidas. Vermelho quando há fatura vencida em aberto, âmbar só com alertas.
+   * `alertas` omitido = repinta com o último valor conhecido.
+   */
+  _pintarBadgeCartoes(alertas) {
+    if (alertas != null) this._nAlertasCartao = Number(alertas) || 0
+    const vencidas = window.VMPendencias?.faturasVencidas?.() || 0
+    const n = Math.max(this._nAlertasCartao || 0, vencidas)
+    const badge = document.getElementById('badge-cartoes-alerta')
+    if (!badge) return
+    badge.className = `nav-badge nav-badge--${vencidas > 0 ? 'neg' : 'warn'}`
+    badge.textContent = n > 99 ? '99+' : String(n)
+    badge.style.display = n > 0 ? 'inline-block' : 'none'
+  },
+
   async atualizarBadgeAlertasCartao() {
     try {
       const r = await this.api('GET', 'alertas-cartao')
       const n = r.total_nao_lidos || 0
       // Badge no sidebar
-      const badge = document.getElementById('badge-alertas-cartao')
-      if (badge) { badge.style.display = n > 0 ? 'inline-block' : 'none'; badge.textContent = n }
+      this._pintarBadgeCartoes(n)
       // Badge no topbar (sino)
       const topBadge = document.getElementById('topbar-badge-alertas')
       if (topBadge) { topBadge.style.display = n > 0 ? 'inline-block' : 'none'; topBadge.textContent = n > 9 ? '9+' : n }
