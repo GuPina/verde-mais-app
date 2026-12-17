@@ -129,7 +129,7 @@
         <span class="td-eyebrow">Recurso Premium</span>
         <h2>Simulador de amortização.</h2>
         <p>${esc(d.error || 'Simular amortização extraordinária faz parte dos planos pagos.')}</p>
-        <div class="td-onboarding__actions"><button class="td-button td-button--primary" onclick="VM.navigate('planos')"><i class="fas fa-arrow-up"></i> Ver planos</button></div>
+        <div class="td-onboarding__actions"><button class="td-button td-button--primary" data-action="vm-upgrade"><i class="fas fa-arrow-up"></i> Ver planos</button></div>
       </div></section>`
     },
 

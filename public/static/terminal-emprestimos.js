@@ -129,9 +129,9 @@
           <button class="ds-btn ds-btn--sm ds-btn--primary" onclick="VMTerminalEmprestimos.pagar(${Number(e.id)}, ${pagas}, ${n})"><i class="fas fa-check"></i> Pagar parcela</button>
           <button class="ds-btn ds-btn--sm" onclick="VMTerminalEmprestimos.amortizar(${Number(e.id)})"><i class="fas fa-bolt"></i> Amortizar</button>
           <button class="ds-btn ds-btn--sm" onclick="VMTerminalEmprestimos.conciliar(${Number(e.id)})"><i class="fas fa-scale-balanced"></i> Conciliar</button>
-          <button class="ds-btn ds-btn--sm" onclick="VMTerminalEmprestimos.quitar(${Number(e.id)}, ${JSON.stringify(String(e.descricao))})"><i class="fas fa-flag-checkered"></i> Quitar</button>`}
+          <button class="ds-btn ds-btn--sm" data-action="emp-quitar" data-id="${Number(e.id)}" data-nome="${esc(e.descricao)}"><i class="fas fa-flag-checkered"></i> Quitar</button>`}
           <button class="ds-btn ds-btn--sm" title="Editar" onclick="VMTerminalEmprestimos.editar(${Number(e.id)})"><i class="fas fa-pen"></i> Editar</button>
-          <button class="ds-btn ds-btn--sm ds-btn--danger" title="Excluir" onclick="VMTerminalEmprestimos.excluir(${Number(e.id)}, ${JSON.stringify(String(e.descricao))})"><i class="fas fa-trash"></i></button>
+          <button class="ds-btn ds-btn--sm ds-btn--danger" title="Excluir" data-action="emp-excluir" data-id="${Number(e.id)}" data-nome="${esc(e.descricao)}"><i class="fas fa-trash"></i></button>
         </div>
       </article>`
     },
@@ -331,4 +331,9 @@
       else vm.toast(r?.error || 'Erro ao excluir.', 'error')
     }
   }
+
+  window.VMDS?.onAction({
+    'emp-quitar': (el) => window.VMTerminalEmprestimos.quitar(Number(el.dataset.id), el.dataset.nome || ''),
+    'emp-excluir': (el) => window.VMTerminalEmprestimos.excluir(Number(el.dataset.id), el.dataset.nome || ''),
+  })
 })()

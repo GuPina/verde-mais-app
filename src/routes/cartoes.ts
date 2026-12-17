@@ -1,4 +1,5 @@
-import { agoraBR, anoBR, hojeBR } from '../lib/hoje'
+import { agoraBR, anoBR, hojeBR, mesNumBR } from '../lib/hoje'
+import { buscarPendenciasPassadas, dataPagamentoPadrao, statusDaFatura } from '../lib/pendencias-passadas'
 import { transacional } from '../lib/transacional'
 import { Hono } from 'hono'
 import { limiteDoCartao, limitesDosCartoes } from '../lib/limite-cartao'
@@ -338,23 +339,33 @@ cartoes.get('/fatura-resumo', requireAuth, async (c) => {
 // ─────────────────────────────────────────────────────────────────────────────
 cartoes.get('/resumo-faturas', requireAuth, async (c) => {
   const user = c.get('user')
-  const now  = new Date()
-  const hoje = now.toISOString().split('T')[0]
-  const mes  = now.getMonth() + 1
-  const ano  = now.getFullYear()
+  const agora = new Date()
+  const hoje = hojeBR(agora)
+  const mes  = mesNumBR(agora)
+  const ano  = anoBR(agora)
+  const diaHoje = Number(hoje.slice(8, 10))
 
-  const lista = await c.env.DB.prepare(
-    'SELECT * FROM cartoes WHERE user_id = ? AND ativo = 1 ORDER BY id ASC'
-  ).bind(user.id).all()
+  const [lista, pendencias] = await Promise.all([
+    c.env.DB.prepare('SELECT * FROM cartoes WHERE user_id = ? AND ativo = 1 ORDER BY id ASC')
+      .bind(user.id).all(),
+    buscarPendenciasPassadas(c.env.DB, user.id, agora),
+  ])
+
+  const vencidasPorCartao = new Map<number, typeof pendencias.faturas>()
+  for (const fv of pendencias.faturas) {
+    const arr = vencidasPorCartao.get(fv.cartao_id) || []
+    arr.push(fv)
+    vencidasPorCartao.set(fv.cartao_id, arr)
+  }
 
   const resumo = []
   let totalFaturasAbertas = 0
   let totalFaturasPendentes = 0
 
   for (const cartao of lista.results as any[]) {
-    // Determinar mês de fatura atual (baseado no dia de fechamento)
+    // Determinar mês de fatura atual (baseado no dia de fechamento, em Brasília)
     let mesFat = mes, anoFat = ano
-    if (now.getDate() >= cartao.dia_fechamento) {
+    if (diaHoje >= cartao.dia_fechamento) {
       mesFat++; if (mesFat > 12) { mesFat = 1; anoFat++ }
     }
 
@@ -391,6 +402,9 @@ cartoes.get('/resumo-faturas', requireAuth, async (c) => {
     totalFaturasAbertas   += fatura_atual
     totalFaturasPendentes += fatura_pendente
 
+    const vencidasCard = vencidasPorCartao.get(Number(cartao.id)) || []
+    const maisAntiga = vencidasCard[0] || null
+
     resumo.push({
       id: cartao.id,
       nome: cartao.nome,
@@ -410,7 +424,15 @@ cartoes.get('/resumo-faturas', requireAuth, async (c) => {
       prox_vencimento: proxVencimento,
       dias_para_vencer: diffVenc,
       dias_para_fechar: diffFech,
-      qtd_lancamentos: Number(fat?.qtd || 0)
+      qtd_lancamentos: Number(fat?.qtd || 0),
+      faturas_vencidas: vencidasCard.length,
+      fatura_vencida_mais_antiga: maisAntiga ? {
+        mes: maisAntiga.mes,
+        ano: maisAntiga.ano,
+        valor: maisAntiga.valor,
+        data_vencimento: maisAntiga.data_vencimento,
+        data_pagamento_sugerida: maisAntiga.data_pagamento_sugerida,
+      } : null,
     })
   }
 
@@ -419,7 +441,9 @@ cartoes.get('/resumo-faturas', requireAuth, async (c) => {
     totais: {
       total_faturas: Math.round(totalFaturasAbertas * 100) / 100,
       total_pendente: Math.round(totalFaturasPendentes * 100) / 100,
-      qtd_cartoes: resumo.length
+      qtd_cartoes: resumo.length,
+      faturas_vencidas: pendencias.faturas.length,
+      valor_vencido: Math.round(pendencias.faturas.reduce((s, f) => s + f.valor, 0) * 100) / 100,
     }
   })
 })
@@ -695,9 +719,10 @@ cartoes.get('/analise', requireAuth, async (c) => {
 cartoes.get('/:id/fatura', requireAuth, async (c) => {
   const user    = c.get('user')
   const cardId  = c.req.param('id')
-  const now     = new Date()
-  const mes     = parseInt(c.req.query('mes')  || String(now.getMonth() + 1))
-  const ano     = parseInt(c.req.query('ano')  || String(now.getFullYear()))
+  const agora   = new Date()
+  const hojeIso = hojeBR(agora)
+  const mes     = parseInt(c.req.query('mes')  || String(mesNumBR(agora)))
+  const ano     = parseInt(c.req.query('ano')  || String(anoBR(agora)))
 
   const cartao = await c.env.DB.prepare(
     'SELECT * FROM cartoes WHERE id = ? AND user_id = ?'
@@ -729,13 +754,17 @@ cartoes.get('/:id/fatura', requireAuth, async (c) => {
   // Data de vencimento desta fatura
   const data_vencimento = calcDueDate(mes, ano, cartao.dia_vencimento, cartao.dia_fechamento)
 
-  // Status da fatura: futura / aberta / fechada / paga
-  const hoje      = new Date()
-  const dataFech  = new Date(`${ano}-${String(mes).padStart(2,'0')}-${String(cartao.dia_fechamento).padStart(2,'0')}`)
-  const statusFatura =
-    ano > hoje.getFullYear() || (ano === hoje.getFullYear() && mes > hoje.getMonth() + 1) ? 'futura' :
-    totalPendente === 0 && lista.length > 0 ? 'paga' :
-    hoje > dataFech ? 'fechada' : 'aberta'
+  // Status da fatura: futura / aberta / fechada / vencida / paga (100% Brasília)
+  const statusFatura = statusDaFatura({
+    mes,
+    ano,
+    totalPendente,
+    qtdLancamentos: lista.length,
+    dataVencimento: data_vencimento,
+    diaFechamento: Number(cartao.dia_fechamento),
+    hojeIso,
+  })
+  const data_pagamento_sugerida = dataPagamentoPadrao({ dataVencimento: data_vencimento, hojeIso })
 
   return c.json({
     cartao: {
@@ -746,6 +775,7 @@ cartoes.get('/:id/fatura', requireAuth, async (c) => {
     fatura: {
       mes, ano,
       data_vencimento,
+      data_pagamento_sugerida,
       total: Math.round(totalFatura * 100) / 100,
       total_pago: Math.round(totalPago * 100) / 100,
       total_pendente: Math.round(totalPendente * 100) / 100,
@@ -1023,13 +1053,26 @@ cartoes.patch('/charges/:id/pagar', requireAuth, async (c) => {
 cartoes.patch('/:id/pagar-fatura', requireAuth, transacional, async (c) => {
   const user   = c.get('user')
   const cardId = c.req.param('id')
-  const { mes, ano } = await c.req.json()
+  const { mes, ano, data_pagamento } = await c.req.json()
   if (!mes || !ano) return c.json({ error: 'Informe mes e ano' }, 400)
+
+  let dataPagamentoFinal: string | null = null
+  if (data_pagamento !== undefined && data_pagamento !== null && String(data_pagamento).trim() !== '') {
+    const valid = dataIso(data_pagamento, 'data_pagamento')
+    if ('error' in valid) return c.json({ error: valid.error }, 400)
+    dataPagamentoFinal = valid.value
+  }
 
   const cartao = await c.env.DB.prepare(
     'SELECT * FROM cartoes WHERE id = ? AND user_id = ?'
   ).bind(cardId, user.id).first() as any
   if (!cartao) return c.json({ error: 'Cartão não encontrado' }, 404)
+
+  // Política padrão: fatura de mês anterior usa o vencimento original para não distorcer gastos do mês atual.
+  if (!dataPagamentoFinal) {
+    const dataVenc = calcDueDate(Number(mes), Number(ano), Number(cartao.dia_vencimento), Number(cartao.dia_fechamento))
+    dataPagamentoFinal = dataPagamentoPadrao({ dataVencimento: dataVenc, hojeIso: hojeBR() })
+  }
 
   // Buscar todos os charges pendentes da fatura
   const pendentes = await c.env.DB.prepare(
@@ -1046,15 +1089,25 @@ cartoes.patch('/:id/pagar-fatura', requireAuth, transacional, async (c) => {
   for (const ch of pendentes.results as any[]) {
     await c.env.DB.prepare("UPDATE card_charges SET status = 'pago' WHERE id = ?").bind(ch.id).run()
     if (ch.expense_id) {
-      await c.env.DB.prepare("UPDATE despesas SET status = 'pago' WHERE id = ?").bind(ch.expense_id).run()
+      await c.env.DB.prepare(
+        "UPDATE despesas SET status = 'pago', data_pagamento = ? WHERE id = ? AND user_id = ?"
+      ).bind(dataPagamentoFinal, ch.expense_id, user.id).run()
     }
   }
+
+  // Marca alerta de fatura vencida deste cartão/mês como lido
+  const refMes = `${String(mes).padStart(2, '0')}/${ano}`
+  await c.env.DB.prepare(
+    `UPDATE alertas_cartao SET lido = 1
+     WHERE user_id = ? AND cartao_id = ? AND tipo = 'fatura_vencida' AND titulo LIKE ?`
+  ).bind(user.id, cardId, `%${refMes}%`).run().catch(() => {})
 
   await verificarConquista(c.env.DB, user.id, 'fatura_em_dia')
   return c.json({
     success: true,
     parcelas_pagas: (pendentes.results as any[]).length,
     total_pago: Math.round(totalPago * 100) / 100,
+    data_pagamento: dataPagamentoFinal,
     message: `Fatura paga! ${(pendentes.results as any[]).length} lançamento(s) quitado(s).`
   })
 })

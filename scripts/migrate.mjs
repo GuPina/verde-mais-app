@@ -29,9 +29,13 @@ if (!process.env.DATABASE_URL) {
   process.exit(1)
 }
 
+const sslConfig = (/localhost|127\.0\.0\.1/.test(process.env.DATABASE_URL) || /[?&]sslmode=disable\b/i.test(process.env.DATABASE_URL))
+  ? false
+  : { rejectUnauthorized: String(process.env.PG_SSL_REJECT_UNAUTHORIZED ?? 'true').toLowerCase() !== 'false' }
+
 const pool = new pg.Pool({
   connectionString: process.env.DATABASE_URL,
-  ssl: /localhost|127\.0\.0\.1/.test(process.env.DATABASE_URL) ? false : { rejectUnauthorized: false },
+  ssl: sslConfig,
 })
 const cli = await pool.connect()
 
