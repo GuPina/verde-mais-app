@@ -755,6 +755,7 @@ function appShell() {
   <script src="${ativo('/static/terminal-anim.js')}"></script>
   <script src="${ativo('/static/app.js')}"></script>
   <script src="${ativo('/static/terminal-cartoes-modais.js')}"></script>
+  <script src="${ativo('/static/terminal-lancamento-modal.js')}"></script>
   <script>
     // Registrar Service Worker para notificações push
     if ('serviceWorker' in navigator) {
