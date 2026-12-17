@@ -109,6 +109,24 @@ export function dataPagamentoPadrao(params: {
 }
 
 /**
+ * Valida que uma data de pagamento (YYYY-MM-DD) não está no futuro
+ * considerando o calendário de Brasília (`hojeBR()`).
+ */
+export function validarDataPagamentoNaoFutura(
+  dataIso: string | null | undefined,
+  hojeIso: string = hojeBR(),
+): { ok: true; data: string } | { ok: false; error: string } {
+  const data = String(dataIso || '').slice(0, 10)
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) {
+    return { ok: false, error: 'Data de pagamento inválida. Use o formato AAAA-MM-DD.' }
+  }
+  if (data > hojeIso) {
+    return { ok: false, error: 'A data de pagamento não pode ser no futuro.' }
+  }
+  return { ok: true, data }
+}
+
+/**
  * Status oficial de uma fatura de cartão (100% calendário de Brasília).
  * Retorna `'vencida'` quando há valor pendente e `dataVencimento < hojeIso`.
  */
