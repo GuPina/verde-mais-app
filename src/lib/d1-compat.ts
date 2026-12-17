@@ -554,12 +554,18 @@ export async function emTransacao<T>(db: any, fn: (tx: any) => Promise<T>): Prom
   return typeof db?.transacao === 'function' ? db.transacao(fn) : fn(db)
 }
 
+export function resolverSslPg(connectionString: string): boolean | { rejectUnauthorized: boolean } {
+  if (/localhost|127\.0\.0\.1/.test(connectionString) || /[?&]sslmode=disable\b/i.test(connectionString)) {
+    return false
+  }
+  const rejectUnauthorized = String(process.env.PG_SSL_REJECT_UNAUTHORIZED ?? 'true').toLowerCase() !== 'false'
+  return { rejectUnauthorized }
+}
+
 export function criarBanco(connectionString: string): BancoCompativel {
   const pool = new pg.Pool({
     connectionString,
-    ssl: connectionString.includes('localhost') || connectionString.includes('127.0.0.1')
-      ? false
-      : { rejectUnauthorized: false },
+    ssl: resolverSslPg(connectionString),
     max: Number(process.env.PG_POOL_MAX ?? 10),
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 10_000,
