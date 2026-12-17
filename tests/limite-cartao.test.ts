@@ -15,6 +15,7 @@ import {
   sqlLimiteUtilizado,
 } from '../src/lib/limite-cartao'
 import { traduzir } from '../src/lib/d1-compat'
+import { validarPayloadAjusteLimite } from '../src/routes/cartoes'
 
 function dbFake(opcoes: {
   firstResult?: any
@@ -177,4 +178,28 @@ test('sqlLimiteDisponivel e sqlLimiteUtilizado: derivam de card_charges pendente
   assert.match(query, /\$1/)
   assert.doesNotMatch(query, /\?/)
   assert.match(query, /FROM card_charges cc/)
+})
+
+// ─── 4. PATCH /api/cartoes/:id/limite (`validarPayloadAjusteLimite`) ─────────
+
+test('validarPayloadAjusteLimite: aceita limite_total positivo e alias novo_limite', () => {
+  assert.deepEqual(validarPayloadAjusteLimite({ limite_total: 8500.5 }), { ok: true, limite_total: 8500.5 })
+  assert.deepEqual(validarPayloadAjusteLimite({ novo_limite: '6000' }), { ok: true, limite_total: 6000 })
+})
+
+test('validarPayloadAjusteLimite: recusa 409 quando tenta sobrescrever apenas limite_disponivel', () => {
+  const r = validarPayloadAjusteLimite({ limite_disponivel: 3000 })
+  assert.equal(r.ok, false)
+  if (!r.ok) {
+    assert.equal(r.status, 409)
+    assert.ok(Array.isArray(r.como_resolver) && r.como_resolver.length >= 1)
+  }
+})
+
+test('validarPayloadAjusteLimite: retorna 400 para payload vazio, zero, negativo ou NaN', () => {
+  for (const payload of [{}, { limite_total: 0 }, { limite_total: -100 }, { limite_total: 'abc' }, null]) {
+    const r = validarPayloadAjusteLimite(payload as any)
+    assert.equal(r.ok, false)
+    if (!r.ok) assert.equal(r.status, 400)
+  }
 })
