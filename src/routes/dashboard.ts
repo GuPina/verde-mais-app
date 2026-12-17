@@ -1,5 +1,6 @@
 import { agoraBR, anoBR, hojeBR, mesNumBR } from '../lib/hoje'
 import { buscarPendenciasPassadas } from '../lib/pendencias-passadas'
+import { calcularPassoViavel, montarFilaProximaAcao } from '../lib/proxima-acao'
 import { Hono } from 'hono'
 import {
   janelaHistorica, renda as calcRenda, dividas as calcDividas,
@@ -584,6 +585,7 @@ dashboard.get('/', requireAuth, async (c) => {
   const diaAtual  = Number(hojeBR().slice(8, 10))
   const diasMes   = new Date(anoBR(), mesNumBR(), 0).getDate()
   const pctMesRestante = ((diasMes - diaAtual) / diasMes) * 100
+  const orcamentosRiscoLista: Array<{ categoria: string; limite: number; gasto: number; pct_usado: number }> = []
   if (pctMesRestante > 30) {
     const orcamentosRisco = await c.env.DB.prepare(`
       SELECT o.categoria, o.limite,
@@ -600,6 +602,12 @@ dashboard.get('/', requireAuth, async (c) => {
     `).bind(mes, ano, user.id, parseInt(mes), parseInt(ano)).all()
     for (const orc of (orcamentosRisco.results || []) as any[]) {
       const pctUsado = Math.round((orc.gasto / orc.limite) * 100)
+      orcamentosRiscoLista.push({
+        categoria: String(orc.categoria),
+        limite: Number(orc.limite),
+        gasto: Number(orc.gasto),
+        pct_usado: pctUsado,
+      })
       acoesParaHoje.push({
         prioridade: 'risco',
         titulo: `⚠️ Orçamento ${orc.categoria} em ${pctUsado}% com mês incompleto`,
@@ -644,8 +652,63 @@ dashboard.get('/', requireAuth, async (c) => {
     }
   }
 
+  // ── Fila Única de Próxima Ação Viável (4 níveis: 0 Urgente -> 1 Confiança -> 2 Viável -> 3 Radar)
+  const maisCaraAtiva = classificacao.ativas.length > 0
+    ? classificacao.ativas.reduce((mx, o) => o.taxa_juros_anual > mx.taxa_juros_anual ? o : mx, classificacao.ativas[0])
+    : null
+  const passoAmort = maisCaraAtiva && saldoLiquido >= 50
+    ? calcularPassoViavel(saldoLiquido, maisCaraAtiva.saldo_devedor, 0.4)
+    : 0
+  const ecoPasso = maisCaraAtiva && passoAmort > 0 && maisCaraAtiva.taxa_juros_anual > 12
+    ? calcularEconomiaAmortizacao(
+        maisCaraAtiva.saldo_devedor,
+        maisCaraAtiva.valor_parcela,
+        maisCaraAtiva.taxa_juros_anual,
+        passoAmort,
+      ).economia
+    : null
+
+  const proximaAcaoViavel = montarFilaProximaAcao({
+    sobra_estimada: saldoLiquido,
+    pendencias_faturas_qtd: pendenciasPassadas.faturas.length,
+    pendencias_faturas_total: pendenciasPassadas.faturas.reduce((s, f) => s + f.valor, 0),
+    pendencias_despesas_qtd: pendenciasPassadas.despesas.length,
+    pendencias_despesas_total: pendenciasPassadas.despesas.reduce((s, d) => s + d.valor, 0),
+    vencendo_em_3_dias: vencendoHoje.map((v: any) => ({
+      id: v.id,
+      descricao: String(v.descricao || ''),
+      valor: Number(v.valor) || 0,
+      vencimento: String(v.vencimento || ''),
+    })),
+    confianca_suficiente: confScore ? confScore.suficiente !== false : true,
+    confianca_motivo: (confScore as any)?.gargalo?.explicacao || (confScore as any)?.resumo || null,
+    alerta_outros_ativo: Boolean(alertaOutrosCritico && totalReceitas > 0),
+    alerta_outros_pct: Number(pctOutros) || 0,
+    alerta_outros_valor: Number(gastosOutros) || 0,
+    orcamentos_risco: orcamentosRiscoLista,
+    assinaturas_fantasma_qtd: Number(assinaturasAlerta?.cnt) || 0,
+    assinaturas_fantasma_mensal: parseFloat(assinaturasAlerta?.total_mensal || 0) || 0,
+    reserva_atual: Number(totalReservaLegado || 0) + Number(totalReservasEsp || 0),
+    despesa_mensal_media: Number(mediaDespesas6m || totalDespesas || 0),
+    divida_mais_cara: maisCaraAtiva
+      ? {
+          id: maisCaraAtiva.id,
+          descricao: maisCaraAtiva.descricao,
+          saldo_devedor: maisCaraAtiva.saldo_devedor,
+          taxa_juros_anual: maisCaraAtiva.taxa_juros_anual,
+          economia_juros_passo: ecoPasso,
+        }
+      : null,
+    metas_ativas: {
+      count: Number((metasAtivas as any)?.count) || 0,
+      objetivo_total: Number((metasAtivas as any)?.objetivo_total) || 0,
+      atual_total: Number((metasAtivas as any)?.atual_total) || 0,
+    },
+  })
+
   return c.json({
     pendencias_passadas: pendenciasPassadas,
+    proxima_acao_viavel: proximaAcaoViavel,
     resumo: {
       total_receitas: totalReceitas,
       total_despesas: totalDespesas,
