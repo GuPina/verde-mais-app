@@ -264,7 +264,7 @@ auth.post('/register', async (c) => {
     // continua criada — o usuário pede reenvio — mas o motivo fica no log.
     const envio = await enviarOTP(c.env, email.toLowerCase(), nome.trim(), otp)
     if (!envio.enviado) {
-      console.error(`OTP não enviado para ${email.toLowerCase()}: ${envio.motivo} · código=${otp}`)
+      console.error(`OTP não enviado para ${email.toLowerCase()}: ${envio.motivo}`)
     }
 
     return c.json({
@@ -356,7 +356,7 @@ auth.post('/resend-otp', async (c) => {
 
     const envio = await enviarOTP(c.env, email.toLowerCase(), '', otp)
     if (!envio.enviado) {
-      console.error(`Reenvio de OTP falhou para ${email.toLowerCase()}: ${envio.motivo} · código=${otp}`)
+      console.error(`Reenvio de OTP falhou para ${email.toLowerCase()}: ${envio.motivo}`)
       return c.json({ error: 'Não foi possível enviar o e-mail agora. Tente novamente em instantes.' }, 502)
     }
 
