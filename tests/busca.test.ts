@@ -2,6 +2,7 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   normalizarTermoBusca,
+  escaparLike,
   montarResultadoBusca,
   QUERIES_BUSCA,
   type GruposBusca,
@@ -15,15 +16,28 @@ describe('GET /api/busca — normalização, segurança e relevância', () => {
     assert.equal(normalizarTermoBusca(undefined), '')
   })
 
-  it('todas as queries exigem user_id = ? e traduzem para Postgres válido', () => {
+  it('escapa curingas %, _ e \\ antes do LIKE/ILIKE', () => {
+    assert.equal(escaparLike('100%'), '100\\%')
+    assert.equal(escaparLike('a_b\\c%'), 'a\\_b\\\\c\\%')
+    assert.equal(escaparLike('mercado'), 'mercado')
+  })
+
+  it('todas as queries exigem user_id = ?, usam ESCAPE e traduzem para Postgres válido sem colunas inexistentes', () => {
     for (const [nome, sql] of Object.entries(QUERIES_BUSCA)) {
       assert.match(sql, /WHERE user_id = \?/, `query ${nome} deve filtrar por user_id`)
       assert.match(sql, /LIMIT \d+/, `query ${nome} deve ter LIMIT explícito`)
+      assert.match(sql, /ESCAPE '\\'/, `query ${nome} deve declarar ESCAPE '\\'`)
       const pg = traduzir(sql)
       assert.match(pg, /\$1/, `query ${nome} deve usar parâmetros posicionais no Postgres`)
       assert.doesNotMatch(pg, /\?/, `query ${nome} não pode deixar ? solto após traduzir()`)
       assert.match(pg, /ILIKE/, `query ${nome} deve traduzir LIKE para ILIKE no Postgres`)
+      assert.match(pg, /ESCAPE '\\'/, `query ${nome} deve preservar ESCAPE '\\' no Postgres`)
     }
+    assert.doesNotMatch(
+      QUERIES_BUSCA.receitas,
+      /\bstatus\b/i,
+      'tabela receitas não possui coluna status no Postgres/Neon',
+    )
   })
 
   it('ordena por relevância (match exato/prefixo antes de substring) e respeita o limite', () => {

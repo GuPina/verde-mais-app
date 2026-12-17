@@ -159,4 +159,25 @@ describe('Fila Única de Próxima Ação Viável (4 níveis)', () => {
     assert.equal(calcularPassoViavel(500, 120, 0.4), 120)
     assert.equal(calcularPassoViavel(500, 5000, 0.4), 200)
   })
+
+  it('blinda valores NaN/Infinity sem produzir NaN nem Infinity na saída', () => {
+    const fila = montarFilaProximaAcao(
+      entradaBase({
+        sobra_estimada: Infinity,
+        reserva_atual: NaN,
+        despesa_mensal_media: Infinity,
+        divida_mais_cara: {
+          id: 5,
+          descricao: 'Financiamento Caixa',
+          saldo_devedor: 50000,
+          taxa_juros_anual: 9,
+        },
+      }),
+    )
+    assert.equal(fila.sobra_mes_viavel, 0)
+    assert.ok(Number.isFinite(fila.sobra_mes_viavel))
+    const radar = fila.radar.find((a) => a.id === 'radar-quitar-5')
+    assert.ok(radar)
+    assert.doesNotMatch(radar!.descricao, /passos mensais acima/)
+  })
 })

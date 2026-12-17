@@ -88,7 +88,10 @@ export interface FilaProximaAcao {
   total_radar: number
 }
 
-const arred = (v: number) => Math.round((Number(v) || 0) * 100) / 100
+const arred = (v: number) => {
+  const n = Number(v)
+  return Number.isFinite(n) ? Math.round(n * 100) / 100 : 0
+}
 
 const brl = (v: number) =>
   new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(arred(v))
@@ -341,6 +344,7 @@ export function montarFilaProximaAcao(entrada: EntradaProximaAcao): FilaProximaA
   if (divida && divida.saldo_devedor > sobraMesViavel && divida.saldo_devedor > 0) {
     const saldo = arred(divida.saldo_devedor)
     const prazo = sobraMesViavel > 0 ? Math.ceil(saldo / sobraMesViavel) : null
+    const temPassoDivida = n2.some((a) => a.id.startsWith('viavel-amortizar-'))
     n3.push({
       id: `radar-quitar-${divida.id ?? 'divida'}`,
       nivel: 3,
@@ -348,7 +352,9 @@ export function montarFilaProximaAcao(entrada: EntradaProximaAcao): FilaProximaA
       pill: 'info',
       titulo: `Quitar saldo total de ${divida.descricao} (${brl(saldo)})`,
       descricao: prazo
-        ? `No ritmo atual de ${brl(sobraMesViavel)}/mês, alvo estimado em ${prazo} meses — avance pelos passos mensais acima.`
+        ? temPassoDivida
+          ? `No ritmo atual de ${brl(sobraMesViavel)}/mês, alvo estimado em ${prazo} meses — avance pelos passos mensais acima.`
+          : `No ritmo atual de ${brl(sobraMesViavel)}/mês, alvo estimado em ${prazo} meses.`
         : 'Objetivo de longo prazo. Primeiro libere sobra mensal para criar ritmo de amortização.',
       custo: saldo,
       impacto_brl: saldo,

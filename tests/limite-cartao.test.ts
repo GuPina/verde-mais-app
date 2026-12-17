@@ -196,8 +196,20 @@ test('validarPayloadAjusteLimite: recusa 409 quando tenta sobrescrever apenas li
   }
 })
 
-test('validarPayloadAjusteLimite: retorna 400 para payload vazio, zero, negativo ou NaN', () => {
-  for (const payload of [{}, { limite_total: 0 }, { limite_total: -100 }, { limite_total: 'abc' }, null]) {
+test('validarPayloadAjusteLimite: retorna 400 para payload vazio, zero, centavo zerado, booleano, negativo ou NaN', () => {
+  for (const payload of [
+    {},
+    { limite_total: 0 },
+    { limite_total: 0.001 },
+    { limite_total: -100 },
+    { limite_total: true },
+    { limite_total: false },
+    { limite_total: '' },
+    { limite_total: '   ' },
+    { limite_total: 'abc' },
+    { limite_total: Infinity },
+    null,
+  ]) {
     const r = validarPayloadAjusteLimite(payload as any)
     assert.equal(r.ok, false)
     if (!r.ok) assert.equal(r.status, 400)

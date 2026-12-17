@@ -46,10 +46,18 @@ function textoOpcional(valor: unknown, max = MAX_TEXTO_CARTAO) {
 }
 
 function numeroPositivo(valor: unknown, campo: string, max = MAX_VALOR_CARTAO) {
+  if (typeof valor !== 'number' && typeof valor !== 'string') {
+    return { error: `${campo} deve ser um número maior que zero` }
+  }
+  if (typeof valor === 'string' && valor.trim() === '') {
+    return { error: `${campo} deve ser um número maior que zero` }
+  }
   const n = Number(valor)
   if (!Number.isFinite(n) || n <= 0) return { error: `${campo} deve ser um número maior que zero` }
   if (n > max) return { error: `${campo} excede o limite máximo permitido` }
-  return { value: Math.round(n * 100) / 100 }
+  const arredondado = Math.round(n * 100) / 100
+  if (arredondado < 0.01) return { error: `${campo} deve ser de pelo menos R$ 0,01` }
+  return { value: arredondado }
 }
 
 function inteiroEntre(valor: unknown, campo: string, min: number, max: number) {
@@ -1378,6 +1386,7 @@ export function validarPayloadAjusteLimite(body: Record<string, any> | null | un
 cartoes.patch('/:id/limite', requireAuth, async (c) => {
   const user = c.get('user')
   const id   = c.req.param('id')
+  if (!/^\d+$/.test(id)) return c.json({ error: 'ID de cartão inválido' }, 400)
 
   const cartao = await c.env.DB.prepare(
     'SELECT * FROM cartoes WHERE id = ? AND user_id = ? AND ativo = 1'
@@ -1401,7 +1410,7 @@ cartoes.patch('/:id/limite', requireAuth, async (c) => {
 
   await c.env.DB.prepare(
     `UPDATE cartoes
-     SET limite_total = ?, limite_disponivel = ?, updated_at = CURRENT_TIMESTAMP
+     SET limite_total = ?, limite_disponivel = ?
      WHERE id = ? AND user_id = ?`
   ).bind(novoTotal, Math.max(0, calculado.limite_disponivel), cartao.id, user.id).run()
 

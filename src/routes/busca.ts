@@ -121,50 +121,54 @@ function gruposVazios(): GruposBusca {
   }
 }
 
+export function escaparLike(termo: string): string {
+  return String(termo || '').replace(/[\\%_]/g, '\\$&')
+}
+
 export const QUERIES_BUSCA = {
   despesas: `SELECT id, descricao, categoria, valor, COALESCE(vencimento, data) AS data, status
              FROM despesas
              WHERE user_id = ?
-               AND (LOWER(descricao) LIKE LOWER(?) OR LOWER(COALESCE(categoria, '')) LIKE LOWER(?))
+               AND (LOWER(descricao) LIKE LOWER(?) ESCAPE '\\' OR LOWER(COALESCE(categoria, '')) LIKE LOWER(?) ESCAPE '\\')
              ORDER BY COALESCE(vencimento, data) DESC, id DESC
              LIMIT 6`,
-  receitas: `SELECT id, descricao, categoria, valor, data, status
+  receitas: `SELECT id, descricao, categoria, valor, data
              FROM receitas
              WHERE user_id = ?
-               AND (LOWER(descricao) LIKE LOWER(?) OR LOWER(COALESCE(categoria, '')) LIKE LOWER(?))
+               AND (LOWER(descricao) LIKE LOWER(?) ESCAPE '\\' OR LOWER(COALESCE(categoria, '')) LIKE LOWER(?) ESCAPE '\\')
              ORDER BY data DESC, id DESC
              LIMIT 6`,
   cartoes: `SELECT id, nome, apelido, banco, bandeira, limite_total
             FROM cartoes
             WHERE user_id = ?
               AND ativo = 1
-              AND (LOWER(nome) LIKE LOWER(?)
-                   OR LOWER(COALESCE(apelido, '')) LIKE LOWER(?)
-                   OR LOWER(COALESCE(banco, '')) LIKE LOWER(?)
-                   OR LOWER(COALESCE(bandeira, '')) LIKE LOWER(?))
+              AND (LOWER(nome) LIKE LOWER(?) ESCAPE '\\'
+                   OR LOWER(COALESCE(apelido, '')) LIKE LOWER(?) ESCAPE '\\'
+                   OR LOWER(COALESCE(banco, '')) LIKE LOWER(?) ESCAPE '\\'
+                   OR LOWER(COALESCE(bandeira, '')) LIKE LOWER(?) ESCAPE '\\')
             ORDER BY id DESC
             LIMIT 5`,
   metas: `SELECT id, nome, descricao, categoria, valor_objetivo, valor_atual, status, data_meta
           FROM metas
           WHERE user_id = ?
-            AND (LOWER(nome) LIKE LOWER(?)
-                 OR LOWER(COALESCE(descricao, '')) LIKE LOWER(?)
-                 OR LOWER(COALESCE(categoria, '')) LIKE LOWER(?))
+            AND (LOWER(nome) LIKE LOWER(?) ESCAPE '\\'
+                 OR LOWER(COALESCE(descricao, '')) LIKE LOWER(?) ESCAPE '\\'
+                 OR LOWER(COALESCE(categoria, '')) LIKE LOWER(?) ESCAPE '\\')
           ORDER BY id DESC
           LIMIT 5`,
   recorrencias: `SELECT id, tipo, descricao, categoria, valor, dia_vencimento, ativa
                  FROM recorrencias
                  WHERE user_id = ?
                    AND ativa = 1
-                   AND (LOWER(descricao) LIKE LOWER(?) OR LOWER(COALESCE(categoria, '')) LIKE LOWER(?))
+                   AND (LOWER(descricao) LIKE LOWER(?) ESCAPE '\\' OR LOWER(COALESCE(categoria, '')) LIKE LOWER(?) ESCAPE '\\')
                  ORDER BY id DESC
                  LIMIT 5`,
   financiamentos: `SELECT id, descricao, tipo_imovel, banco, valor_parcela, saldo_devedor, status
                    FROM financiamentos
                    WHERE user_id = ?
-                     AND (LOWER(descricao) LIKE LOWER(?)
-                          OR LOWER(COALESCE(banco, '')) LIKE LOWER(?)
-                          OR LOWER(COALESCE(tipo_imovel, '')) LIKE LOWER(?))
+                     AND (LOWER(descricao) LIKE LOWER(?) ESCAPE '\\'
+                          OR LOWER(COALESCE(banco, '')) LIKE LOWER(?) ESCAPE '\\'
+                          OR LOWER(COALESCE(tipo_imovel, '')) LIKE LOWER(?) ESCAPE '\\')
                    ORDER BY id DESC
                    LIMIT 5`,
 } as const
@@ -185,7 +189,7 @@ busca.get('/', requireAuth, async (c) => {
     })
   }
 
-  const padrao = `%${q}%`
+  const padrao = `%${escaparLike(q)}%`
 
   const [despRes, recRes, cartRes, metaRes, recorrRes, finRes] = await Promise.all([
     c.env.DB.prepare(QUERIES_BUSCA.despesas).bind(user.id, padrao, padrao).all(),
@@ -211,10 +215,10 @@ busca.get('/', requireAuth, async (c) => {
       id: Number(r.id),
       tipo: 'receita',
       titulo: String(r.descricao || ''),
-      subtitulo: [r.categoria || 'Receita', r.status || 'recebido'].filter(Boolean).join(' · '),
+      subtitulo: [r.categoria || 'Receita', 'recebido'].filter(Boolean).join(' · '),
       valor: r.valor != null ? Number(r.valor) : null,
       data: r.data ? String(r.data).slice(0, 10) : null,
-      status: r.status ? String(r.status) : null,
+      status: 'recebido',
       rota: '#receitas',
     })),
     cartoes: ((cartRes.results || []) as any[]).map((r) => ({
