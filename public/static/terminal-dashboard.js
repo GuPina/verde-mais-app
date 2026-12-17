@@ -135,7 +135,7 @@
     if (data.score_bloqueado || score === null || score === undefined) {
       return `<article class="td-panel td-score">
         <div class="td-panel__head"><div><span class="td-eyebrow">Saúde financeira</span><h2>Score de saúde</h2></div></div>
-        <div class="td-score__locked"><i class="fas fa-lock"></i><p>O score de saúde e o detalhamento por fator fazem parte do plano Premium.</p><button class="ds-btn ds-btn--primary" onclick="VM.upsellModal('score_saude')"><i class="fas fa-arrow-up"></i> Ver planos</button></div>
+        <div class="td-score__locked"><i class="fas fa-lock"></i><p>O score de saúde e o detalhamento por fator fazem parte do plano Premium.</p><button class="ds-btn ds-btn--primary" data-action="vm-upsell" data-feature="score_saude"><i class="fas fa-arrow-up"></i> Ver planos</button></div>
       </article>`
     }
     const s = Number(score)
@@ -419,7 +419,7 @@
                 <article class="td-kpi"><span>Saldo do mês</span><strong>${money(resumo.saldo_liquido)}</strong>${savings === null ? '<span class="td-kpi__delta td-kpi__delta--muted">Taxa de poupança —</span>' : `<span class="td-kpi__delta ${Number(savings) >= 0 ? 'td-kpi__delta--positive' : 'td-kpi__delta--negative'}">Taxa de poupança ${Number(savings).toFixed(1)}%</span>`}</article>
                 <article class="td-kpi"><span>Receitas</span><strong>${money(resumo.total_receitas)}</strong>${delta(resumo.var_receitas_pct, false)}</article>
                 <article class="td-kpi"><span>Despesas</span><strong>${money(resumo.total_despesas)}</strong>${delta(resumo.var_despesas_pct, true)}</article>
-                <article class="td-kpi td-kpi--score" onclick="${data.score_bloqueado ? "VM.upsellModal('score_saude')" : "VM.navigate('diagnostico')"}"><span>Score de saúde</span><strong>${score === null ? '—' : (data.confianca && !data.confianca.suficiente) ? '—' : `${Number(score)}<small>/100</small>`}</strong>${scoreDelta(data, score)}</article>
+                <article class="td-kpi td-kpi--score" ${data.score_bloqueado ? 'data-action="vm-upsell" data-feature="score_saude"' : 'data-action="vm-navigate" data-page="ia"'}><span>Score de saúde</span><strong>${score === null ? '—' : (data.confianca && !data.confianca.suficiente) ? '—' : `${Number(score)}<small>/100</small>`}</strong>${scoreDelta(data, score)}</article>
               </div>
             </section>
 

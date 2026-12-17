@@ -750,7 +750,7 @@
         <span class="td-eyebrow">Recurso Premium</span>
         <h2>Veja seu retrato financeiro.</h2>
         <p>${esc(d.error || 'O balanço, o endividamento, o plano de quitação e a projeção fazem parte dos planos pagos.')}</p>
-        <div class="td-onboarding__actions"><button class="ds-btn ds-btn--primary" onclick="VM.navigate('planos')"><i class="fas fa-arrow-up"></i> Ver planos</button></div>
+        <div class="td-onboarding__actions"><button class="ds-btn ds-btn--primary" data-action="vm-upgrade"><i class="fas fa-arrow-up"></i> Ver planos</button></div>
       </div></section>`
     },
 

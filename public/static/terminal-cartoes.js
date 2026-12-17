@@ -32,7 +32,7 @@
         this._paint()
         if (this._sel) this.abrirFatura(this._sel)
       } catch (e) {
-        content.innerHTML = `<div class="td-error"><i class="fas fa-triangle-exclamation"></i><h2>Não foi possível carregar seus cartões</h2><p>${esc(e.response?.data?.error||'Tente novamente.')}</p><button class="ds-btn ds-btn--primary" onclick="VM.pageCartoes()">Tentar novamente</button></div>`
+        content.innerHTML = `<div class="td-error"><i class="fas fa-triangle-exclamation"></i><h2>Não foi possível carregar seus cartões</h2><p>${esc(e.response?.data?.error||'Tente novamente.')}</p><button class="ds-btn ds-btn--primary" data-action="ct-recarregar">Tentar novamente</button></div>`
       }
     },
     reload() { this.render(this._vm) },
@@ -48,10 +48,10 @@
             <h1 class="ds-h1" style="margin:6px 0 0">Cartões &amp; Faturas</h1>
           </div>
           <div class="td-dashboard__header-actions">
-            <button class="ds-btn ds-btn--sm" onclick="VM.modalGerenciarCompras()"><i class="fas fa-layer-group"></i> Compras parceladas</button>
-            <button class="ds-btn ds-btn--sm" onclick="VM.modalLancarCompraAnterior()"><i class="fas fa-history"></i> Compra anterior</button>
-            <button class="ds-btn ds-btn--sm" onclick="VMTerminalCartoes.diagnostico()"><i class="fas fa-stethoscope"></i> Conferir faturas</button>
-            <button class="ds-btn ds-btn--primary" onclick="VM.modalCartao()"><i class="fas fa-plus"></i> Novo cartão</button>
+            <button class="ds-btn ds-btn--sm" data-action="ct-compras-parceladas"><i class="fas fa-layer-group"></i> Compras parceladas</button>
+            <button class="ds-btn ds-btn--sm" data-action="ct-compra-anterior"><i class="fas fa-history"></i> Compra anterior</button>
+            <button class="ds-btn ds-btn--sm" data-action="ct-diagnostico"><i class="fas fa-stethoscope"></i> Conferir faturas</button>
+            <button class="ds-btn ds-btn--primary" data-action="ct-novo-cartao"><i class="fas fa-plus"></i> Novo cartão</button>
           </div>
         </header>
 
@@ -63,7 +63,7 @@
         ${cs.length ? `<section class="ct-rail">${cs.map((c,i)=>this._tile(c,i)).join('')}</section>` : `
           <div class="ds-card ds-empty"><i class="fas fa-credit-card"></i>
             <p>Você ainda não tem cartões cadastrados. Cadastre um para acompanhar fatura, limite e parcelas.</p>
-            <button class="ds-btn ds-btn--primary" onclick="VM.modalCartao()"><i class="fas fa-plus"></i> Cadastrar cartão</button>
+            <button class="ds-btn ds-btn--primary" data-action="ct-novo-cartao"><i class="fas fa-plus"></i> Cadastrar cartão</button>
           </div>`}
 
         ${cs.length ? `<section class="ct-grid">
@@ -85,7 +85,7 @@
       const uso = Number(c.percentual_uso) || 0
       const tone = uso >= 90 ? 'neg' : uso >= 70 ? 'warn' : 'ok'
       const ativo = String(this._sel) === String(c.id)
-      return `<button class="ct-tile${ativo?' is-on':''}" style="--cc:${cor}" onclick="VMTerminalCartoes.abrirFatura(${Number(c.id)})">
+      return `<button class="ct-tile${ativo?' is-on':''}" style="--cc:${cor}" data-action="ct-selecionar" data-id="${Number(c.id)}">
         <div class="ct-tile__top">
           <span class="ct-tile__nome">${esc(c.apelido || c.nome)}</span>
           <span class="ct-tile__fecha">fecha ${c.dia_fechamento ? 'dia '+c.dia_fechamento : '—'}</span>
@@ -183,7 +183,7 @@
                 ? `<li class="ct-dup__fora">${esc(d.como_resolver?.importado || '')}</li>` : '')).join('')}</ul>
               <p>${esc(d.como_resolver?.empilhada || '')}</p>
               ${emp.some(x => x.reparo_alcanca !== false) ? `
-                <button class="ds-btn ds-btn--sm ds-btn--primary" onclick="VMTerminalCartoes.corrigirFaturas()">
+                <button class="ds-btn ds-btn--sm ds-btn--primary" data-action="ct-corrigir-faturas">
                   Recolocar na fatura certa</button>` : ''}
             </div>` : ''}
 
@@ -194,7 +194,7 @@
                 ${x.faturas_sem_parcela.map(f => esc(f)).join(', ')}</li>`).join('')}</ul>
               <p>${esc(d.como_resolver?.buraco || '')}</p>
               ${(emp.length || !bur.some(x => x.reparo_alcanca !== false)) ? '' : `
-                <button class="ds-btn ds-btn--sm ds-btn--primary" onclick="VMTerminalCartoes.corrigirFaturas()">
+                <button class="ds-btn ds-btn--sm ds-btn--primary" data-action="ct-corrigir-faturas">
                   Recolocar na fatura certa</button>`}
             </div>` : ''}
 
@@ -202,7 +202,7 @@
               <span class="ct-dup__tag is-neg">lançamento em dobro</span>
               <ul>${dob.map(linha).join('')}</ul>
               <p>${esc(d.como_resolver?.em_dobro || '')}</p>
-              <button class="ds-btn ds-btn--sm" onclick="VM.modalGerenciarCompras()">Abrir compras parceladas</button>
+              <button class="ds-btn ds-btn--sm" data-action="ct-compras-parceladas">Abrir compras parceladas</button>
             </div>` : ''}
           </div>
         </div>`
@@ -258,7 +258,7 @@
             <i class="fas fa-circle-info ds-note__ico"></i>
             <div>${buracos.length} parcelamento(s) têm mês pulado ou duas parcelas no mesmo mês, mas nenhuma linha
               precisa ser movida para consertar — a numeração da série já está coerente com as faturas.</div></div>` : ''}
-          <button class="ds-btn ds-btn--block" onclick="VM.closeModal()">Fechar</button>
+          <button class="ds-btn ds-btn--block" data-action="vm-fechar-modal">Fechar</button>
         </div>`)
       }
 
@@ -299,8 +299,8 @@
         ${reparos.length > 60 ? `<p class="ds-micro" style="margin:10px 0 0">Mostrando 60 de ${reparos.length}. O reparo vale para todos.</p>` : ''}
 
         <div class="ct-diag__acoes">
-          <button class="ds-btn ds-btn--primary" style="flex:1" onclick="VMTerminalCartoes.reparar()"><i class="fas fa-wrench"></i> Recolocar na fatura certa (${reparos.length})</button>
-          <button class="ds-btn" onclick="VM.closeModal()">Agora não</button>
+          <button class="ds-btn ds-btn--primary" style="flex:1" data-action="ct-reparar"><i class="fas fa-wrench"></i> Recolocar na fatura certa (${reparos.length})</button>
+          <button class="ds-btn" data-action="vm-fechar-modal">Agora não</button>
         </div>
         <p class="ds-micro" style="margin:10px 0 0">Muda só a fatura e o vencimento. Não mexe em valor, descrição, categoria nem no que já está pago.</p>
       </div>`)
@@ -340,8 +340,8 @@
           <thead><tr><th>Lançamento</th><th>Data da parcela</th><th>Fatura</th></tr></thead>
           <tbody>${linhas}</tbody></table></div>
         <div class="ct-diag__acoes">
-          <button class="ds-btn ds-btn--primary" style="flex:1" onclick="VMTerminalCartoes._reparoConfirmado()"><i class="fas fa-check"></i> Confirmar correção</button>
-          <button class="ds-btn" onclick="VM.closeModal()">Cancelar</button>
+          <button class="ds-btn ds-btn--primary" style="flex:1" data-action="ct-reparo-confirmado"><i class="fas fa-check"></i> Confirmar correção</button>
+          <button class="ds-btn" data-action="vm-fechar-modal">Cancelar</button>
         </div>
         <p class="ds-micro" style="margin:10px 0 0">Valor, descrição, categoria e status de pagamento não mudam.</p>
       </div>`)
@@ -360,28 +360,42 @@
       const el = document.getElementById('ct-fatura')
       if (!el) return
       const c = d.cartao || {}, f = d.fatura || {}, itens = d.lancamentos || []
-      const st = f.status === 'paga' ? ['ok','Paga'] : f.status === 'vencida' ? ['neg','Vencida'] : ['warn','Em aberto']
+      const st = f.status === 'paga' ? ['ok','Paga'] : f.status === 'vencida' ? ['neg','Vencida']
+        : f.status === 'fechada' ? ['warn','Fechada'] : f.status === 'futura' ? ['info','Futura'] : ['warn','Em aberto']
+      const cid = Number(c.id)
+      const nome = c.apelido || c.nome || 'Cartão'
+      // "Reabrir" só faz sentido se há algo pago/cancelado para voltar a pendente.
+      const temPago = Number(f.total_pago) > 0 || itens.some(l => l.status === 'pago' || l.status === 'cancelado')
+      const temPendente = Number(f.total_pendente) > 0
       el.innerHTML = `
         <div class="ds-card__head">
           <div>
             <span class="ds-eyebrow">Fatura · ${esc(MESES[(f.mes||1)-1])}</span>
-            <h2 class="ds-h2" style="margin:5px 0 0">${esc(c.apelido || c.nome || 'Cartão')}</h2>
+            <h2 class="ds-h2" style="margin:5px 0 0">${esc(nome)}</h2>
             <p class="ds-micro" style="margin:4px 0 0">Vence ${dia(f.data_vencimento)} · ${f.qtd_lancamentos||0} lançamento${(f.qtd_lancamentos||0)===1?'':'s'}</p>
           </div>
           <div class="ct-acoes">
             <span class="ds-pill ds-pill--${st[0]}">${st[1]}</span>
-            <button class="ds-btn ds-btn--sm" onclick="VM.modalSplitCompra&&VM.modalSplitCompra(${Number(c.id)})"><i class="fas fa-scissors"></i> Parcelar</button>
-            <button class="ds-btn ds-btn--sm" onclick="VM.modalLimitesCategoria&&VM.modalLimitesCategoria(${Number(c.id)})"><i class="fas fa-sliders"></i> Limites</button>
-            <button class="ds-icon-btn" title="Editar cartão" onclick="VM.modalCartao(${Number(c.id)})"><i class="fas fa-pen"></i></button>
-            <button class="ds-icon-btn" title="Excluir cartão" onclick="VM._ctExcluir(${Number(c.id)}, ${JSON.stringify(c.apelido || c.nome || 'este cartão')})"><i class="fas fa-trash"></i></button>
+            ${temPendente ? `<button class="ds-btn ds-btn--sm ds-btn--primary" data-action="ct-pagar-fatura" data-cartao-id="${cid}"><i class="fas fa-check-double"></i> Pagar fatura</button>` : ''}
+            <button class="ds-btn ds-btn--sm" data-action="ct-nova-compra" data-cartao-id="${cid}"><i class="fas fa-plus"></i> Nova compra</button>
           </div>
         </div>
 
+        <div class="ct-barra" role="toolbar" aria-label="Ações da fatura">
+          ${temPago ? `<button class="ds-btn ds-btn--sm" data-action="ct-reabrir-fatura" data-cartao-id="${cid}"><i class="fas fa-rotate-left"></i> Reabrir fatura</button>` : ''}
+          ${itens.length ? `<button class="ds-btn ds-btn--sm" data-action="ct-exportar-pdf" data-cartao-id="${cid}"><i class="fas fa-file-pdf"></i> PDF</button>` : ''}
+          <button class="ds-btn ds-btn--sm" data-action="ct-ajustar-limite" data-cartao-id="${cid}"><i class="fas fa-gauge-high"></i> Ajustar limite</button>
+          <button class="ds-btn ds-btn--sm" data-action="ct-split-compra" data-cartao-id="${cid}"><i class="fas fa-scissors"></i> Parcelar</button>
+          <button class="ds-btn ds-btn--sm" data-action="ct-limites-categoria" data-cartao-id="${cid}"><i class="fas fa-sliders"></i> Limites</button>
+          <button class="ds-icon-btn" title="Editar cartão" aria-label="Editar cartão" data-action="ct-editar-cartao" data-cartao-id="${cid}"><i class="fas fa-pen"></i></button>
+          <button class="ds-icon-btn" title="Excluir cartão" aria-label="Excluir cartão" data-action="ct-excluir-cartao" data-cartao-id="${cid}"><i class="fas fa-trash"></i></button>
+        </div>
+
         <nav class="ct-nav" aria-label="Navegar entre faturas">
-          <button class="ds-icon-btn" title="Fatura anterior" onclick="VMTerminalCartoes.mudarMes(-1)"><i class="fas fa-chevron-left"></i></button>
+          <button class="ds-icon-btn" title="Fatura anterior" aria-label="Fatura anterior" data-action="ct-mes-anterior"><i class="fas fa-chevron-left"></i></button>
           <span class="ct-nav__lbl">${esc(MESES[(this._mes||1)-1])} <em>${this._ano}</em></span>
-          <button class="ds-icon-btn" title="Próxima fatura" onclick="VMTerminalCartoes.mudarMes(1)"><i class="fas fa-chevron-right"></i></button>
-          ${this._ehMesCorrente() ? '' : '<button class="ds-btn ds-btn--sm ds-btn--ghost" onclick="VMTerminalCartoes.irParaHoje()">Fatura atual</button>'}
+          <button class="ds-icon-btn" title="Próxima fatura" aria-label="Próxima fatura" data-action="ct-mes-proximo"><i class="fas fa-chevron-right"></i></button>
+          ${this._ehMesCorrente() ? '' : '<button class="ds-btn ds-btn--sm ds-btn--ghost" data-action="ct-mes-hoje">Fatura atual</button>'}
         </nav>
 
         <div class="ct-totais">
@@ -391,15 +405,24 @@
         </div>
 
         ${itens.length ? `<div class="ds-tablewrap"><table class="ds-table ct-table">
-          <thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th>Parcela</th><th class="ds-num">Valor</th></tr></thead>
-          <tbody>${itens.map(l => `<tr>
+          <thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th>Parcela</th><th class="ds-num">Valor</th><th class="ct-th-acoes"><span class="ds-sr">Ações</span></th></tr></thead>
+          <tbody>${itens.map(l => {
+            const lid = Number(l.id)
+            const pago = l.status === 'pago'
+            return `<tr>
             <td class="ct-data">${dia(l.data_compra)}</td>
-            <td class="ct-desc">${esc(String(l.descricao||'').replace(/\s*\(\d+\/\d+\)\s*$/,''))}</td>
+            <td class="ct-desc">${esc(String(l.descricao||'').replace(/\s*\(\d+\/\d+\)\s*$/,''))}${pago ? ' <span class="ds-pill ds-pill--ok">Pago</span>' : ''}</td>
             <td>${l.categoria ? `<span class="ds-pill">${esc(l.categoria)}</span>` : '<span class="ds-muted">—</span>'}</td>
             <td class="ds-mono ct-parc">${Number(l.total_parcelas)>1 ? `${l.parcela_atual}/${l.total_parcelas}` : '<span class="ds-muted">à vista</span>'}</td>
             <td class="ds-num">${money(l.valor)}</td>
-          </tr>`).join('')}</tbody>
-        </table></div>` : `<div class="ds-empty"><i class="fas fa-receipt"></i><p>Nenhum lançamento nesta fatura.</p></div>`}`
+            <td class="ct-item-acoes">
+              ${pago ? '' : `<button class="ds-icon-btn" title="Marcar como paga" aria-label="Marcar como paga" data-action="ct-pagar-item" data-charge-id="${lid}"><i class="fas fa-check"></i></button>`}
+              <button class="ds-icon-btn" title="Contestar lançamento" aria-label="Contestar lançamento" data-action="ct-contestar-item" data-charge-id="${lid}" data-cartao-id="${cid}"><i class="fas fa-flag"></i></button>
+              <button class="ds-icon-btn" title="Excluir lançamento" aria-label="Excluir lançamento" data-action="ct-excluir-item" data-charge-id="${lid}"><i class="fas fa-trash"></i></button>
+            </td>
+          </tr>`}).join('')}</tbody>
+        </table></div>` : `<div class="ds-empty"><i class="fas fa-receipt"></i><p>Nenhum lançamento nesta fatura.</p>
+          <button class="ds-btn ds-btn--sm ds-btn--primary" data-action="ct-nova-compra" data-cartao-id="${cid}"><i class="fas fa-plus"></i> Adicionar compra</button></div>`}`
     },
 
     /** Rosca de gastos por categoria da fatura aberta. */
@@ -465,4 +488,180 @@
         : ''
     },
   }
+
+  // ──────────────────────────────────────────────────────────────────────────
+  // Ações da tela (delegação de eventos — nenhum onclick= inline neste arquivo)
+  // Contrato de nomes/atributos: spec-frente2-navegacao-cartoes-despesas.md §2.2
+  // ──────────────────────────────────────────────────────────────────────────
+  const T = () => window.VMTerminalCartoes
+  const V = () => T()._vm || window.VM
+  const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : null }
+  const erro = (e, padrao) => e?.response?.data?.error || e?.message || padrao
+  /** Lançamento da fatura aberta, lido do estado do módulo (não do HTML). */
+  const itemDaFatura = (id) => (T()._fatura?.lancamentos || []).find(l => String(l.id) === String(id))
+  /** Os modais legados (contestar, etc.) leem o cartão aberto daqui. */
+  const prepararEstadoLegado = () => {
+    const c = T()._fatura?.cartao || {}
+    V()._faturaState = {
+      cartaoId: Number(c.id), nomeCartao: c.apelido || c.nome || 'Cartão', cor: safeCor(c.cor, 0),
+      mes: T()._mes, ano: T()._ano, diaFechamento: c.dia_fechamento || 0,
+    }
+  }
+  const cartaoAberto = (el) => {
+    const id = num(el?.dataset?.cartaoId) ?? num(T()._sel)
+    const c = T()._fatura?.cartao
+    return { id, nome: c?.apelido || c?.nome || 'este cartão', c }
+  }
+
+  window.VMDS?.onAction({
+    // Cabeçalho / régua
+    'ct-recarregar': () => V().pageCartoes(),
+    'ct-novo-cartao': () => V().modalCartao(),
+    'ct-compras-parceladas': () => V().modalGerenciarCompras(),
+    'ct-compra-anterior': () => V().modalLancarCompraAnterior(),
+    'ct-diagnostico': () => T().diagnostico(),
+    'ct-selecionar': (el) => T().abrirFatura(num(el.dataset.id)),
+    'ct-mes-anterior': () => T().mudarMes(-1),
+    'ct-mes-proximo': () => T().mudarMes(1),
+    'ct-mes-hoje': () => T().irParaHoje(),
+
+    // Reparo de faturas
+    'ct-corrigir-faturas': () => T().corrigirFaturas(),
+    'ct-reparar': () => T().reparar(),
+    'ct-reparo-confirmado': () => T()._reparoConfirmado(),
+
+    // Fatura aberta
+    'ct-pagar-fatura': () => T().pagarFatura(),
+    'ct-reabrir-fatura': () => T().reabrirFatura(),
+    'ct-nova-compra': (el) => T().novaCompra(cartaoAberto(el).id),
+    'ct-exportar-pdf': () => T().exportarPDF(),
+    'ct-ajustar-limite': () => T().ajustarLimite(),
+    'ct-split-compra': (el) => V().modalSplitCompra?.(cartaoAberto(el).id),
+    'ct-limites-categoria': (el) => { const k = cartaoAberto(el); V().modalLimitesCategoria?.(k.id, k.nome) },
+    'ct-editar-cartao': (el) => V().modalCartao(cartaoAberto(el).id),
+    // O nome vem do estado do módulo: nada de JSON.stringify dentro de atributo.
+    'ct-excluir-cartao': (el) => { const k = cartaoAberto(el); return V()._ctExcluir(k.id, k.nome) },
+    'ct-editar-cartao-ajuste': () => { V().closeModal(); V().modalCartao(num(T()._sel)) },
+
+    // Linha da fatura
+    'ct-pagar-item': (el) => T().pagarItem(num(el.dataset.chargeId)),
+    'ct-contestar-item': (el) => T().contestarItem(num(el.dataset.chargeId)),
+    'ct-excluir-item': (el) => T().excluirItem(num(el.dataset.chargeId)),
+  })
+
+  Object.assign(window.VMTerminalCartoes, {
+    /**
+     * Paga todos os lançamentos pendentes da fatura aberta.
+     * O endpoint (PATCH /cartoes/:id/pagar-fatura) recebe só mês e ano: ele
+     * marca como pago na hora da chamada, sem data de pagamento informada.
+     */
+    async pagarFatura() {
+      const vm = this._vm, c = this._fatura?.cartao, f = this._fatura?.fatura
+      if (!c || !f) return
+      const ok = await vm.vmConfirm(
+        `Confirmar pagamento de <strong>toda a fatura</strong> de ${esc(MESES[f.mes-1])}/${f.ano} ` +
+        `(${money(f.total_pendente)})? Todos os lançamentos pendentes serão marcados como pagos.`,
+        { titulo: 'Pagar fatura completa', corBotao: '#3DDC84', textoBotao: 'Pagar fatura', icone: '💳' })
+      if (!ok) return
+      try {
+        const r = await vm.api('PATCH', `cartoes/${Number(c.id)}/pagar-fatura`, { mes: f.mes, ano: f.ano })
+        vm.toast(r.message || 'Fatura paga!', 'success')
+        this.reload()
+      } catch (e) { vm.toast(erro(e, 'Erro ao pagar fatura'), 'error') }
+    },
+
+    /** Volta para pendente tudo que estava pago/cancelado na fatura aberta. */
+    async reabrirFatura() {
+      const vm = this._vm, c = this._fatura?.cartao, f = this._fatura?.fatura
+      if (!c || !f) return
+      const ok = await vm.vmConfirm(
+        `Reverter <strong>todos os lançamentos pagos/cancelados</strong> da fatura de ${esc(MESES[f.mes-1])}/${f.ano} para <strong>pendente</strong>?`,
+        { titulo: 'Reabrir fatura', corBotao: '#F2C94C', textoBotao: 'Reabrir', icone: '↩️' })
+      if (!ok) return
+      try {
+        const r = await vm.api('PATCH', `cartoes/${Number(c.id)}/pendente-fatura`, { mes: f.mes, ano: f.ano })
+        vm.toast(r.message || 'Fatura reaberta.', 'success')
+        this.reload()
+      } catch (e) { vm.toast(erro(e, 'Erro ao reabrir fatura'), 'error') }
+    },
+
+    /** Abre o modal existente de compra no cartão (POST /cartoes/:id/compra). */
+    novaCompra(cartaoId) {
+      if (!cartaoId) return
+      this._vm.modalNovaCompraCartao(cartaoId)
+    },
+
+    /** Reaproveita o exportador existente (HTML pronto para imprimir). */
+    exportarPDF() {
+      const c = this._fatura?.cartao, f = this._fatura?.fatura
+      if (!c || !f) return
+      this._vm._exportarFaturaPDF(Number(c.id), f.mes, f.ano)
+    },
+
+    /**
+     * "Ajustar limite".
+     *
+     * O PATCH /cartoes/:id/limite foi desativado no servidor (responde 409):
+     * o disponível agora é derivado das faturas em aberto, não é digitável.
+     * Em vez de oferecer um campo que sempre falha, a tela explica a conta e
+     * leva ao que realmente muda o limite (editar o limite total do cartão).
+     */
+    ajustarLimite() {
+      const c = this._fatura?.cartao
+      if (!c) return
+      const total = Number(c.limite_total) || 0
+      const uso = Number(c.limite_utilizado) || 0
+      const disp = Number(c.limite_disponivel) || 0
+      this._vm.showModal(`<div class="ct-diag">
+        <div class="ct-diag__head"><span class="ct-diag__ico is-warn"><i class="fas fa-gauge-high"></i></span>
+          <div><strong>Limite de ${esc(c.apelido || c.nome || 'este cartão')}</strong>
+            <small>O disponível é calculado: limite total menos o que está em aberto nas faturas.</small></div></div>
+        <div class="ct-totais">
+          <div><span class="ds-kpi__lbl">Limite total</span><strong class="ds-kpi__val">${money(total)}</strong></div>
+          <div><span class="ds-kpi__lbl">Em aberto</span><strong class="ds-kpi__val ds-kpi__val--warn">${money(uso)}</strong></div>
+          <div><span class="ds-kpi__lbl">Disponível</span><strong class="ds-kpi__val ds-kpi__val--ok">${money(disp)}</strong></div>
+        </div>
+        <ul class="ct-ajuste-lista">
+          <li>Para <b>mudar o limite do cartão</b>, edite o limite total.</li>
+          <li>Para <b>liberar limite</b>, pague a fatura ou exclua os lançamentos em aberto.</li>
+        </ul>
+        <div class="ct-diag__acoes">
+          <button class="ds-btn ds-btn--primary" style="flex:1" data-action="ct-editar-cartao-ajuste"><i class="fas fa-pen"></i> Editar limite total</button>
+          <button class="ds-btn" data-action="vm-fechar-modal">Fechar</button>
+        </div>
+      </div>`)
+    },
+
+    async pagarItem(id) {
+      const vm = this._vm
+      if (!id) return
+      try {
+        await vm.api('PATCH', `cartoes/charges/${id}/pagar`, {})
+        vm.toast('Lançamento pago. Limite liberado.', 'success')
+        this.reload()
+      } catch (e) { vm.toast(erro(e, 'Erro ao pagar lançamento'), 'error') }
+    },
+
+    /** Contestar usa o modal existente; ele lê o cartão aberto de VM._faturaState. */
+    contestarItem(id) {
+      const l = itemDaFatura(id)
+      if (!l) return
+      prepararEstadoLegado()
+      const desc = String(l.descricao || '').replace(/\s*\(\d+\/\d+\)\s*$/, '')
+      return this._vm._contestarCharge(Number(l.id), desc, Number(l.valor))
+    },
+
+    async excluirItem(id) {
+      const vm = this._vm
+      if (!id) return
+      const ok = await vm.vmConfirm('Deseja excluir este lançamento da fatura permanentemente?',
+        { titulo: 'Excluir lançamento', corBotao: '#FF6B6B', textoBotao: 'Excluir', icone: '🗑️' })
+      if (!ok) return
+      try {
+        await vm.api('DELETE', `cartoes/lancamentos/${id}`)
+        vm.toast('Lançamento excluído.', 'success')
+        this.reload()
+      } catch (e) { vm.toast(erro(e, 'Erro ao excluir'), 'error') }
+    },
+  })
 })()

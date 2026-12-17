@@ -2188,7 +2188,12 @@ const VM = {
       'amortizacao': ['🏦 Simulador de Amortização', 'Compare cenários e economize em juros'],
       'assistente': ['🤖 Assistente VerdeMais', 'Tire dúvidas sobre suas finanças com IA'],
       'importacao': ['📥 Importar CSV', 'Importe extratos de receitas e despesas'],
-      'despesas-compartilhadas': ['👥 Despesas Compartilhadas', 'Divida despesas com amigos e família']
+      'despesas-compartilhadas': ['👥 Despesas Compartilhadas', 'Divida despesas com amigos e família'],
+      'aportes': ['Aportes', 'O que saiu da conta e virou patrimônio'],
+      'analise-cartoes': ['Análise de Cartões', 'Evolução da fatura, uso do limite e parcelas futuras'],
+      'antecipacao': ['Antecipação de Contas', 'Pague antes, pague menos juros'],
+      'recebimentos-parcelados': ['Recebimentos Parcelados', 'Vendas e contratos que você recebe em parcelas'],
+      'compras-fantasma/custo': ['Custo de Oportunidade', 'Quanto os gastos por impulso poderiam render']
     }
 
     const [title, sub] = titles[page] || ['', '']
@@ -2250,37 +2255,46 @@ const VM = {
   _atualizarFAB(page) {
     const paginasSemFAB = ['perfil', 'importacao', 'assistente']
     let fab = document.getElementById('fab-lancamento-rapido')
+    // As telas no padrão terminal têm o Lançamento Rápido no próprio layout e o
+    // CSS esconde este botão (terminal-dashboard.css). Antes ele era recriado e
+    // ganhava um listener novo a cada navegação mesmo escondido: some de vez.
+    if (document.body.classList.contains('terminal-dashboard-active') || paginasSemFAB.includes(page)) {
+      if (fab) fab.remove()
+      return
+    }
     if (!fab) {
       fab = document.createElement('div')
       fab.id = 'fab-lancamento-rapido'
       fab.style.cssText = 'position:fixed;bottom:90px;right:20px;z-index:900;display:flex;flex-direction:column;align-items:flex-end;gap:10px;'
+      fab.innerHTML = `
+        <div id="fab-menu" style="display:none;flex-direction:column;gap:8px;align-items:flex-end;margin-bottom:4px;">
+          <button data-action="fab-receita" style="display:flex;align-items:center;gap:8px;background:rgba(47,191,113,0.9);border:none;color:#fff;border-radius:12px;padding:10px 18px;cursor:pointer;font-size:0.85rem;font-weight:700;box-shadow:0 4px 20px rgba(47,191,113,0.4);white-space:nowrap;">
+            <i class="fas fa-arrow-down"></i> Nova Receita
+          </button>
+          <button data-action="fab-despesa" style="display:flex;align-items:center;gap:8px;background:rgba(255,107,107,0.9);border:none;color:#fff;border-radius:12px;padding:10px 18px;cursor:pointer;font-size:0.85rem;font-weight:700;box-shadow:0 4px 20px rgba(255,107,107,0.4);white-space:nowrap;">
+            <i class="fas fa-arrow-up"></i> Nova Despesa
+          </button>
+        </div>
+        <button data-action="fab-alternar" aria-label="Lançamento rápido" style="width:52px;height:52px;border-radius:50%;background:linear-gradient(135deg,#2FBF71,#10B981);border:none;color:#fff;font-size:1.4rem;cursor:pointer;box-shadow:0 4px 20px rgba(47,191,113,0.5);display:flex;align-items:center;justify-content:center;">
+          <i class="fas fa-plus"></i>
+        </button>`
       document.body.appendChild(fab)
     }
-    if (paginasSemFAB.includes(page)) {
-      fab.style.display = 'none'
-      return
-    }
     fab.style.display = 'flex'
-    fab.innerHTML = `
-      <div id="fab-menu" style="display:none;flex-direction:column;gap:8px;align-items:flex-end;margin-bottom:4px;">
-        <button onclick="VM.modalReceita();document.getElementById('fab-menu').style.display='none'" style="display:flex;align-items:center;gap:8px;background:rgba(47,191,113,0.9);border:none;color:#fff;border-radius:12px;padding:10px 18px;cursor:pointer;font-size:0.85rem;font-weight:700;box-shadow:0 4px 20px rgba(47,191,113,0.4);white-space:nowrap;">
-          <i class="fas fa-arrow-down"></i> Nova Receita
-        </button>
-        <button onclick="VM.modalDespesa();document.getElementById('fab-menu').style.display='none'" style="display:flex;align-items:center;gap:8px;background:rgba(255,107,107,0.9);border:none;color:#fff;border-radius:12px;padding:10px 18px;cursor:pointer;font-size:0.85rem;font-weight:700;box-shadow:0 4px 20px rgba(255,107,107,0.4);white-space:nowrap;">
-          <i class="fas fa-arrow-up"></i> Nova Despesa
-        </button>
-      </div>
-      <button onclick="const m=document.getElementById('fab-menu');m.style.display=m.style.display==='flex'?'none':'flex'" style="width:52px;height:52px;border-radius:50%;background:linear-gradient(135deg,#2FBF71,#10B981);border:none;color:#fff;font-size:1.4rem;cursor:pointer;box-shadow:0 4px 20px rgba(47,191,113,0.5);display:flex;align-items:center;justify-content:center;transition:transform 0.2s;" onmouseover="this.style.transform='scale(1.1)'" onmouseout="this.style.transform='scale(1)'">
-        <i class="fas fa-plus"></i>
-      </button>
-    `
-    // Fechar FAB ao clicar fora
-    document.addEventListener('click', (e) => {
-      if (!fab.contains(e.target)) {
+    // Um único listener para o app inteiro (fechar o menu ao clicar fora).
+    if (!this._fabListener) {
+      this._fabListener = true
+      document.addEventListener('click', (e) => {
+        const f = document.getElementById('fab-lancamento-rapido')
         const m = document.getElementById('fab-menu')
-        if (m) m.style.display = 'none'
-      }
-    }, { once: true })
+        if (f && m && !f.contains(e.target)) m.style.display = 'none'
+      })
+      window.VMDS?.onAction({
+        'fab-alternar': () => { const m = document.getElementById('fab-menu'); if (m) m.style.display = m.style.display === 'flex' ? 'none' : 'flex' },
+        'fab-receita': () => { this.modalReceita(); const m = document.getElementById('fab-menu'); if (m) m.style.display = 'none' },
+        'fab-despesa': () => { this.modalDespesa(); const m = document.getElementById('fab-menu'); if (m) m.style.display = 'none' },
+      })
+    }
   },
 
   // ============== DASHBOARD ==============
@@ -12118,6 +12132,9 @@ const VM = {
   },
 
   async carregarCartoes() {
+    // A tela de Cartões é a terminal; o markup antigo (#cartoes-container) não
+    // existe mais. Quem ainda chama este método (modais legados) recarrega a nova.
+    if (this.currentPage === 'cartoes' && window.VMTerminalCartoes?.reload) return window.VMTerminalCartoes.reload()
     try {
       // S-C2: busca lista e resumo enriquecido em paralelo
       const [data, resumoData] = await Promise.all([
@@ -12672,6 +12689,9 @@ const VM = {
   },
 
   async _voltarParaFatura(cartaoId) {
+    // Na tela terminal a fatura já está atrás do modal: só fecha (quem salvou
+    // recarrega a tela em seguida via carregarCartoes).
+    if (this.currentPage === 'cartoes' && window.VMTerminalCartoes?.reload) return this.closeModal()
     if (this._faturaState && this._faturaState.cartaoId === cartaoId) {
       // Reutilizar diaFechamento salvo no estado, se disponível
       await this.abrirFaturaCartao(cartaoId, this._faturaState.nomeCartao, this._faturaState.cor, this._faturaState.diaFechamento)
@@ -23289,7 +23309,7 @@ ${parcelas.map(p => `<tr class="${p.status}"><td>${p.numero}</td><td>${new Date(
             <div style="padding:16px 20px;display:flex;align-items:flex-start;gap:14px;">
               <div style="flex:1;">
                 <div style="font-size:0.95rem;font-weight:700;color:#F8FAFC;margin-bottom:4px;">${tipoEmoji} ${vmEsc(r.descricao)}</div>
-                ${r.pagador ? `<div style="font-size:0.78rem;color:#818CF8;margin-bottom:4px;">👤 ${r.pagador}</div>` : ''}
+                ${r.pagador ? `<div style="font-size:0.78rem;color:#818CF8;margin-bottom:4px;">👤 ${vmEsc(r.pagador)}</div>` : ''}
                 <div style="display:flex;gap:10px;flex-wrap:wrap;font-size:0.75rem;color:#64748B;">
                   <span>💰 Total: ${this.formatMoney(r.valor_total)}</span>
                   <span>✅ Recebido: ${this.formatMoney(r.total_recebido || 0)}</span>
