@@ -510,7 +510,7 @@
   const cartaoAberto = (el) => {
     const id = num(el?.dataset?.cartaoId) ?? num(T()._sel)
     const c = T()._fatura?.cartao
-    return { id, nome: c?.apelido || c?.nome || 'este cartão', c }
+    return { id, nome: el?.dataset?.cartaoNome || c?.apelido || c?.nome || 'este cartão', c }
   }
 
   window.VMDS?.onAction({
@@ -619,7 +619,7 @@
         <div class="ct-totais">
           <div><span class="ds-kpi__lbl">Limite total</span><strong class="ds-kpi__val">${money(total)}</strong></div>
           <div><span class="ds-kpi__lbl">Em aberto</span><strong class="ds-kpi__val ds-kpi__val--warn">${money(uso)}</strong></div>
-          <div><span class="ds-kpi__lbl">Disponível</span><strong class="ds-kpi__val ds-kpi__val--ok">${money(disp)}</strong></div>
+          <div><span class="ds-kpi__lbl">Disponível</span><strong class="ds-kpi__val ${Number(disp) < 0 ? 'ds-kpi__val--neg' : 'ds-kpi__val--ok'}">${money(disp)}</strong></div>
         </div>
         <ul class="ct-ajuste-lista">
           <li>Para <b>mudar o limite do cartão</b>, edite o limite total.</li>

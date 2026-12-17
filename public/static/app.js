@@ -13288,7 +13288,7 @@ const VM = {
           <button class="ds-btn ds-btn--primary" style="flex:1" onclick="VM._ctSalvar(${isEdit ? Number(cartao.id) : 'null'})"><i class="fas fa-check"></i> ${isEdit ? 'Salvar' : 'Adicionar'}</button>
           <button class="ds-btn" onclick="VM.closeModal()">Cancelar</button>
         </div>
-        ${isEdit ? `<button class="ds-btn ds-btn--danger ds-btn--block" onclick="VM._ctExcluir(${Number(cartao.id)}, ${JSON.stringify(cartao.nome || 'este cartão')})"><i class="fas fa-trash"></i> Excluir cartão</button>` : ''}
+        ${isEdit ? `<button class="ds-btn ds-btn--danger ds-btn--block" data-action="ct-excluir-cartao" data-cartao-id="${Number(cartao.id)}" data-cartao-nome="${vmEsc(cartao.nome || 'este cartão')}"><i class="fas fa-trash"></i> Excluir cartão</button>` : ''}
       </div>
     </div>`)
     this._ctPreviaCiclo()
