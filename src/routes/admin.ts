@@ -462,14 +462,36 @@ admin.get('/api/tables', async (c) => {
   return c.json({ tables: (result.results as any[]).map(r => r.name) })
 })
 
+const IDENT_SQL = /^[a-zA-Z0-9_]+$/
+
+export function montarConsultaTabelaAdmin(
+  name: string,
+  cols: string[],
+  search: string,
+): { countSql: string; dataSql: string; orderExpr: string } {
+  if (!IDENT_SQL.test(name)) {
+    throw new Error('Nome de tabela inválido')
+  }
+  const safeCols = cols.filter((col) => IDENT_SQL.test(col))
+  const safeCol = safeCols.includes('id') ? 'id' : safeCols[0]
+  const orderExpr = safeCol ? `${safeCol} DESC` : 'ctid DESC'
+  const whereClause = search ? ` WHERE LOWER(CAST(t AS TEXT)) LIKE LOWER(?)` : ''
+  // Sem aspas duplas: d1-compat.traduzir() converte "..." em '...' (literal SQLite).
+  return {
+    countSql: `SELECT COUNT(*) as n FROM ${name} t${whereClause}`,
+    dataSql: `SELECT * FROM ${name} t${whereClause} ORDER BY ${orderExpr} LIMIT ? OFFSET ?`,
+    orderExpr,
+  }
+}
+
 // ─── GET /admin/api/table/:name ──────────────────────────────────────────────
 admin.get('/api/table/:name', async (c) => {
-  const name   = c.req.param('name').replace(/[^a-zA-Z0-9_]/g, '')
+  const name   = (c.req.param('name') || '').trim()
   const limit  = Math.min(Math.max(parseInt(c.req.query('limit')  || '100', 10) || 100, 1), 500)
   const offset = Math.max(parseInt(c.req.query('offset') || '0', 10) || 0, 0)
   const search = (c.req.query('search') || '').trim()
 
-  if (!name) return c.json({ error: 'Nome de tabela inválido' }, 400)
+  if (!IDENT_SQL.test(name)) return c.json({ error: 'Nome de tabela inválido' }, 400)
 
   try {
     const tabelaExiste = await c.env.DB.prepare(
@@ -484,22 +506,14 @@ admin.get('/api/table/:name', async (c) => {
        ORDER BY ordinal_position`
     ).bind(name).all()
     const cols = (colsRes.results as any[]).map(r => String(r.column_name))
-    const orderExpr = cols.includes('id')
-      ? '"id" DESC'
-      : cols.length > 0
-        ? `"${cols[0].replace(/"/g, '""')}" DESC`
-        : 'ctid DESC'
+    const { countSql, dataSql } = montarConsultaTabelaAdmin(name, cols, search)
 
-    const whereClause = search ? ` WHERE LOWER(CAST(t AS TEXT)) LIKE LOWER(?)` : ''
     const countParams = search ? [`%${search}%`] : []
-    const countResult = await c.env.DB.prepare(
-      `SELECT COUNT(*) as n FROM "${name}" t${whereClause}`
-    ).bind(...countParams).first() as any
+    const countResult = await c.env.DB.prepare(countSql).bind(...countParams).first() as any
     const total = Number(countResult?.n || 0)
 
-    const query = `SELECT * FROM "${name}" t${whereClause} ORDER BY ${orderExpr} LIMIT ? OFFSET ?`
     const params = search ? [`%${search}%`, limit, offset] : [limit, offset]
-    const result = await c.env.DB.prepare(query).bind(...params).all()
+    const result = await c.env.DB.prepare(dataSql).bind(...params).all()
     return c.json({ rows: result.results, total, limit, offset })
   } catch (e: any) {
     return c.json({ error: e.message }, 400)

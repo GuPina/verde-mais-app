@@ -1,7 +1,8 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { ipDoCliente } from '../src/lib/seguranca'
-import { resolverSslPg } from '../src/lib/d1-compat'
+import { resolverSslPg, traduzir } from '../src/lib/d1-compat'
+import { montarConsultaTabelaAdmin } from '../src/routes/admin'
 
 function fakeContext(headers: Record<string, string>, env: Record<string, any> = {}) {
   const lower = Object.fromEntries(Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v]))
@@ -87,5 +88,37 @@ describe('resolverSslPg (validação de certificado TLS)', () => {
       if (prev === undefined) delete process.env.PG_SSL_REJECT_UNAUTHORIZED
       else process.env.PG_SSL_REJECT_UNAUTHORIZED = prev
     }
+  })
+})
+
+describe('montarConsultaTabelaAdmin (compatibilidade com d1-compat.traduzir)', () => {
+  it('gera SQL válido no Postgres após traduzir() sem aspas simples em tabela ou coluna', () => {
+    const { countSql, dataSql } = montarConsultaTabelaAdmin('users', ['email', 'id', 'nome'], '')
+    const countPg = traduzir(countSql)
+    const dataPg = traduzir(dataSql)
+
+    assert.equal(countPg, 'SELECT COUNT(*) as n FROM users t')
+    assert.equal(dataPg, 'SELECT * FROM users t ORDER BY id DESC LIMIT $1 OFFSET $2')
+    assert.ok(!countPg.includes("'users'"))
+    assert.ok(!dataPg.includes("'users'") && !dataPg.includes("'id'"))
+  })
+
+  it('usa primeira coluna segura quando não existe id e ctid quando sem colunas válidas', () => {
+    const semId = montarConsultaTabelaAdmin('schema_migrations', ['versao', 'aplicada_em'], '0021')
+    assert.equal(
+      traduzir(semId.dataSql),
+      'SELECT * FROM schema_migrations t WHERE LOWER(CAST(t AS TEXT)) ILIKE LOWER($1) ORDER BY versao DESC LIMIT $2 OFFSET $3',
+    )
+
+    const semCols = montarConsultaTabelaAdmin('audit_log', ['col-invalida', 'outra;drop'], '')
+    assert.equal(
+      traduzir(semCols.dataSql),
+      'SELECT * FROM audit_log t ORDER BY ctid DESC LIMIT $1 OFFSET $2',
+    )
+  })
+
+  it('rejeita nome de tabela fora de /^[a-zA-Z0-9_]+$/', () => {
+    assert.throws(() => montarConsultaTabelaAdmin('users; DROP TABLE users', ['id'], ''), /inválido/i)
+    assert.throws(() => montarConsultaTabelaAdmin('"users"', ['id'], ''), /inválido/i)
   })
 })
