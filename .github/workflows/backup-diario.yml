@@ -1,0 +1,177 @@
+# Backup lógico diário e criptografado do Postgres 16 (Neon) do VerdeMais.
+#
+# Motivação:
+#   No plano atual do Neon, o PITR (point-in-time restore) retém 6 horas.
+#   Este workflow gera diariamente um dump lógico (`pg_dump --format=custom`)
+#   comprimido e criptografado com AES-256-CBC (PBKDF2, 600.000 iterações)
+#   antes de publicá-lo como artefato do GitHub Actions com retenção de 30 dias.
+#
+# Secrets obrigatórios em Settings → Secrets and variables → Actions:
+#   - NEON_DATABASE_URL (ou DATABASE_URL): string de conexão Postgres 16 do Neon
+#     (preferencialmente com `sslmode=verify-full` e role somente leitura).
+#   - BACKUP_ENCRYPTION_KEY: frase/chave forte (>= 32 caracteres aleatórios)
+#     guardada em gerenciador de senhas fora do GitHub.
+#
+# Como descriptografar e restaurar (veja também docs/backup-e-restauracao.md):
+#   1. Baixe o artefato `verdemais-backup-AAAA-MM-DD-HHMMZ` do GitHub Actions.
+#   2. Valide a integridade:
+#        sha256sum -c verdemais-AAAA-MM-DD-HHMMZ.dump.enc.sha256
+#   3. Descriptografe:
+#        export BACKUP_ENCRYPTION_KEY="<sua-chave>"
+#        openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 \
+#          -in verdemais-AAAA-MM-DD-HHMMZ.dump.enc \
+#          -out verdemais-AAAA-MM-DD-HHMMZ.dump \
+#          -pass env:BACKUP_ENCRYPTION_KEY
+#   4. Restaure em um banco/branch descartável antes de promover:
+#        pg_restore --no-owner --no-privileges -d "<DATABASE_URL_DESTINO>" \
+#          verdemais-AAAA-MM-DD-HHMMZ.dump
+name: Backup Diário (Neon)
+
+on:
+  schedule:
+    # 06:00 UTC = 03:00 BRT (America/Sao_Paulo)
+    - cron: '0 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup-diario
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    name: Dump criptografado do Postgres 16
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Validar secrets obrigatórios
+        env:
+          NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
+        run: |
+          set +x
+          set -euo pipefail
+
+          faltando=0
+          if [ -z "${NEON_DATABASE_URL:-}" ] && [ -z "${DATABASE_URL:-}" ]; then
+            echo "::error::Secret ausente: configure NEON_DATABASE_URL (ou DATABASE_URL) em Settings → Secrets and variables → Actions."
+            faltando=1
+          fi
+
+          if [ -z "${BACKUP_ENCRYPTION_KEY:-}" ]; then
+            echo "::error::Secret ausente: configure BACKUP_ENCRYPTION_KEY em Settings → Secrets and variables → Actions."
+            faltando=1
+          elif [ "${#BACKUP_ENCRYPTION_KEY}" -lt 24 ]; then
+            echo "::error::BACKUP_ENCRYPTION_KEY muito curta (use pelo menos 24 caracteres aleatórios, recomendado >= 32)."
+            faltando=1
+          fi
+
+          if [ "$faltando" -ne 0 ]; then
+            echo "Backup abortado antes da execução por ausência de configuração obrigatória."
+            exit 1
+          fi
+
+          echo "Secrets obrigatórios validados com sucesso."
+
+      - name: Garantir cliente PostgreSQL 16 (pg_dump / pg_restore)
+        run: |
+          set -euo pipefail
+          if ! command -v pg_dump >/dev/null 2>&1 || ! pg_dump --version | grep -qE ' 16\.'; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends postgresql-client-16
+          fi
+          pg_dump --version
+          openssl version
+
+      - name: Gerar dump lógico e criptografar (AES-256-CBC + PBKDF2)
+        id: dump
+        env:
+          NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
+        run: |
+          set +x
+          set -euo pipefail
+
+          DB_URL="${NEON_DATABASE_URL:-${DATABASE_URL:-}}"
+          STAMP="$(date -u +%Y-%m-%d-%H%MZ)"
+          WORK_DIR="$(mktemp -d)"
+          OUT_DIR="${RUNNER_TEMP}/backup-upload"
+          mkdir -p "$OUT_DIR"
+
+          DUMP_FILE="${WORK_DIR}/verdemais-${STAMP}.dump"
+          ENC_NAME="verdemais-${STAMP}.dump.enc"
+          ENC_FILE="${OUT_DIR}/${ENC_NAME}"
+          SHA_FILE="${OUT_DIR}/${ENC_NAME}.sha256"
+
+          cleanup() {
+            rm -rf "$WORK_DIR"
+          }
+          trap cleanup EXIT
+
+          echo "Iniciando pg_dump (formato custom, compressão 9)..."
+          PGSSLMODE="${PGSSLMODE:-require}" pg_dump \
+            --format=custom \
+            --compress=9 \
+            --no-owner \
+            --no-privileges \
+            --file="$DUMP_FILE" \
+            "$DB_URL"
+
+          if [ ! -s "$DUMP_FILE" ]; then
+            echo "::error::O arquivo de dump foi gerado vazio."
+            exit 1
+          fi
+
+          echo "Criptografando dump com AES-256-CBC (PBKDF2, 600000 iterações)..."
+          openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt \
+            -in "$DUMP_FILE" \
+            -out "$ENC_FILE" \
+            -pass env:BACKUP_ENCRYPTION_KEY
+
+          # Remove imediatamente o dump em claro antes de qualquer etapa posterior
+          rm -f "$DUMP_FILE"
+
+          if [ ! -s "$ENC_FILE" ]; then
+            echo "::error::O arquivo criptografado foi gerado vazio."
+            exit 1
+          fi
+
+          # Verifica cabeçalho OpenSSL ('Salted__') para garantir que não está em texto claro
+          HEADER="$(head -c 8 "$ENC_FILE" | tr -d '\0')"
+          if [ "$HEADER" != "Salted__" ]; then
+            echo "::error::Cabeçalho de criptografia inesperado no arquivo final."
+            exit 1
+          fi
+
+          # Valida integridade da descriptografia + catálogo do pg_restore em memória (sem expor dados)
+          TOC_COUNT="$(
+            openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 \
+              -in "$ENC_FILE" \
+              -pass env:BACKUP_ENCRYPTION_KEY \
+            | pg_restore --list 2>/dev/null \
+            | grep -vcE '^(;|$)'
+          )"
+          if [ "${TOC_COUNT:-0}" -lt 1 ]; then
+            echo "::error::Falha ao validar catálogo do backup criptografado via pg_restore --list."
+            exit 1
+          fi
+
+          (cd "$OUT_DIR" && sha256sum "$ENC_NAME" > "$(basename "$SHA_FILE")")
+          ENC_SIZE="$(stat -c%s "$ENC_FILE")"
+          echo "Backup criptografado validado: ${ENC_NAME} (${ENC_SIZE} bytes, ${TOC_COUNT} entradas no catálogo)."
+
+          echo "stamp=${STAMP}" >> "$GITHUB_OUTPUT"
+          echo "out_dir=${OUT_DIR}" >> "$GITHUB_OUTPUT"
+
+      - name: Publicar artefato criptografado (retenção 30 dias)
+        uses: actions/upload-artifact@v4
+        with:
+          name: verdemais-backup-${{ steps.dump.outputs.stamp }}
+          path: ${{ steps.dump.outputs.out_dir }}
+          retention-days: 30
+          if-no-files-found: error
+          compression-level: 0
